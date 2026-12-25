@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Partypost – Mein Team</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&family=MedievalSharp&display=swap" rel="stylesheet">
+<style>
+  :root { --bg:#5b1a1a; --gold:#e0b44c; --parch:#f4e4bc; --muted:#cdb180; --ink:#3a2510; --card:#4a2317; }
+  * { box-sizing: border-box; }
+  body { margin:0; min-height:100vh; background:var(--bg); color:var(--parch);
+    font-family:"IM Fell English",Georgia,"Palatino Linotype",serif; display:flex; justify-content:center; }
+  main { width:100%; max-width:36rem; padding:2rem 1.5rem 3rem; margin:1rem auto;
+    border:.35rem double var(--gold); border-radius:6px; background:rgba(0,0,0,.18);
+    box-shadow:0 0 2.5rem rgba(0,0,0,.45); }
+  h1 { font-family:"MedievalSharp",Georgia,serif; font-size:2rem; margin:0 0 .4rem; font-weight:400;
+    color:var(--gold); letter-spacing:.03em; }
+  h2 { font-family:"MedievalSharp",Georgia,serif; font-size:1.3rem; margin:2.2rem 0 .3rem; font-weight:400; color:var(--gold); }
+  p { color:var(--muted); line-height:1.5; margin:0 0 1rem; }
+  label { display:block; font-weight:700; margin:1rem 0 .35rem; }
+  input { width:100%; padding:.85rem 1rem; font:inherit; font-size:1.05rem;
+    color:var(--ink); background:var(--parch); border:2px solid var(--gold); border-radius:4px; }
+  input:focus { outline:none; border-color:var(--parch); box-shadow:0 0 .6rem var(--gold); }
+  button.go { width:100%; padding:.95rem; font-family:"MedievalSharp",Georgia,serif; font-size:1.2rem; font-weight:400;
+    color:var(--ink); background:var(--gold); border:0; border-radius:4px; cursor:pointer; margin-top:.6rem; letter-spacing:.03em; }
+  button.go:disabled { opacity:.5; cursor:default; }
+  button.act { width:100%; padding:.9rem; font-family:"MedievalSharp",Georgia,serif; font-size:1.1rem; font-weight:400;
+    color:var(--ink); background:var(--gold); border:0; border-radius:4px; cursor:pointer; margin-top:.4rem; }
+  button.act:disabled { opacity:.5; cursor:default; }
+  button:focus-visible { outline:3px solid var(--parch); outline-offset:2px; }
+  .msg { min-height:1.4rem; margin-top:.7rem; font-weight:700; }
+  .msg.err { color:#e05a5a; }
+  .msg.ok { color:var(--gold); }
+  #logout { margin-top:1.6rem; font-size:.9rem; }
+  #logout button { background:none; border:0; color:var(--muted); text-decoration:underline; font:inherit; cursor:pointer; }
+  #score { font-family:"MedievalSharp",Georgia,serif; font-size:2.2rem; color:var(--gold); text-align:center;
+    margin:.6rem 0 .4rem; }
+  #tname { text-align:center; font-size:1.1rem; margin-bottom:1.6rem; }
+  .q { background:var(--card); border-radius:4px; padding:.7rem .8rem; margin:.5rem 0; }
+  .q .tt { font-weight:700; overflow-wrap:anywhere; }
+  .q .dd { color:var(--muted); font-size:.95rem; margin-top:.2rem; overflow-wrap:anywhere; }
+  .q .st { display:inline-block; font-size:.85rem; color:var(--gold); margin-top:.3rem; }
+  .q .bys { display:inline-block; font-size:.85rem; color:var(--muted); margin-top:.3rem; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Euer Wappen</h1>
+
+  <div id="login">
+    <p>Gebt euren Team-Code ein, den euch der Gastgeber gegeben hat.</p>
+    <label for="code">Team-Code</label>
+    <input id="code" type="text" autocomplete="off" autocapitalize="characters" maxlength="24" style="text-transform:uppercase">
+    <button class="go" id="btnLogin" disabled>Zum Team</button>
+    <div class="msg" id="loginMsg" role="status"></div>
+  </div>
+
+  <div id="app" hidden>
+    <div id="tname"></div>
+    <div id="score"></div>
+    <p style="text-align:center">Punkte eures Teams</p>
+
+    <h2>Quests</h2>
+    <p>Nehmt eine offene Quest an, erledigt sie – und schließt sie hier ab. Die Punkte werden sofort gutgeschrieben und auf dem Bildschirm angesagt.</p>
+    <div id="quests"></div>
+
+    <h2>Geheimcode einlösen</h2>
+    <p>Einen Code vom Gastgeber gefunden? Hier eintragen – er zählt genau einmal.</p>
+    <label for="reward">Code</label>
+    <input id="reward" type="text" autocomplete="off" autocapitalize="characters" maxlength="20" style="text-transform:uppercase">
+    <button class="go" id="btnRedeem" disabled>Einlösen</button>
+    <div class="msg" id="rewardMsg" role="status"></div>
+
+    <div id="logout"><button id="btnLogout" type="button">Abmelden</button></div>
+  </div>
+
+  <nav aria-label="Weitere Seiten"><a href="/">Eingabe</a><a href="/extras">Kommentare</a><a href="/show">Diashow</a><a href="/admin">Moderation</a></nav>
+</main>
+<script>
+  const $ = id => document.getElementById(id);
+  const TEAM_KEY = 'pp_team_code';
+  let team = null;
+
+  async function call(payload) {
+    const r = await fetch('/api/team', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+    const d = await r.json().catch(() => ({}));
+    return { ok: r.ok, data: d };
+  }
+
+  /* ---------- Login / Logout ---------- */
+  const codeIn = $('code'), loginMsg = $('loginMsg');
+  codeIn.addEventListener('input', () => { $('btnLogin').disabled = !codeIn.value.trim(); });
+  $('btnLogin').addEventListener('click', async () => {
+    const c = codeIn.value.trim();
+    loginMsg.className = 'msg'; loginMsg.textContent = '';
+    const r = await call({ kind: 'login', code: c });
+    if (!r.ok) { loginMsg.className = 'msg err'; loginMsg.textContent = r.data.error || 'Fehlgeschlagen.'; return; }
+    team = r.data.team;
+    try { sessionStorage.setItem(TEAM_KEY, c); } catch {}
+    codeIn.value = '';
+    showApp();
+  });
+  $('btnLogout').addEventListener('click', () => {
+    team = null;
+    try { sessionStorage.removeItem(TEAM_KEY); } catch {}
+    $('app').hidden = true; $('login').hidden = false;
+  });
+
+  /* ---------- Ansicht ---------- */
+  function showApp() {
+    $('login').hidden = true;
+    $('app').hidden = false;
+    $('tname').textContent = '⚜ ' + team.name;
+    $('score').textContent = team.points;
+    loadQuests();
+  }
+
+  /* ---------- Quests ---------- */
+  async function loadQuests() {
+    let qs = [], teams = [];
+    try { const s = await (await fetch('/api/quests', { cache: 'no-store' })).json(); qs = s.quests || []; teams = s.teams || []; } catch {}
+    // Punktestand frisch holen (Quest-Abschluss anderer Teams sichtbar machen)
+    const st = await (await fetch('/api/state', { cache: 'no-store' })).json().catch(() => null);
+    if (st && team) {
+      const me = (st.teams || []).find(t => t.id === team.id);
+      if (me) { team.points = me.points; team.name = me.name; $('score').textContent = team.points; $('tname').textContent = '⚜ ' + team.name; }
+    }
+    const nameOf = id => (teams.find(t => t.id === id) || {}).name || id;
+    const box = $('quests'); box.textContent = '';
+    const mine = qs.filter(q => q.status === 'taken' && q.takenBy === team.id);
+    const open = qs.filter(q => q.status === 'open');
+    if (!mine.length && !open.length) { box.innerHTML = '<p style="color:var(--muted)">Derzeit keine Quests offen. Wartet auf neue Aufgaben!</p>'; return; }
+
+    for (const q of mine) {
+      const d = document.createElement('div'); d.className = 'q';
+      const tt = document.createElement('div'); tt.className = 'tt'; tt.textContent = q.title + ' (' + q.points + ' Punkte)';
+      const dd = document.createElement('div'); dd.className = 'dd'; dd.textContent = q.desc || '';
+      const st = document.createElement('span'); st.className = 'st'; st.textContent = 'Von euch angenommen';
+      const b = document.createElement('button'); b.className = 'act'; b.textContent = 'Abschließen und Punkte kassieren';
+      b.addEventListener('click', async () => {
+        b.disabled = true;
+        const r = await call({ kind: 'finish', questId: q.id, code: team.code });
+        if (r.ok) { team.points = r.data.points; $('score').textContent = team.points; loadQuests(); flash($('rewardMsg'), 'Quest abgeschlossen! +' + q.points + ' Punkte.', true); }
+        else { b.disabled = false; flash($('rewardMsg'), r.data.error || 'Fehlgeschlagen.', false); }
+      });
+      d.append(tt, dd, st, b); box.append(d);
+    }
+    for (const q of open) {
+      const d = document.createElement('div'); d.className = 'q';
+      const tt = document.createElement('div'); tt.className = 'tt'; tt.textContent = q.title + ' (' + q.points + ' Punkte)';
+      const dd = document.createElement('div'); dd.className = 'dd'; dd.textContent = q.desc || '';
+      const st = document.createElement('span'); st.className = 'st'; st.textContent = 'Offen';
+      const b = document.createElement('button'); b.className = 'act'; b.textContent = 'Annehmen';
+      b.addEventListener('click', async () => {
+        b.disabled = true;
+        const r = await call({ kind: 'take', questId: q.id, code: team.code });
+        if (r.ok) loadQuests();
+        else { b.disabled = false; flash($('rewardMsg'), r.data.error || 'Fehlgeschlagen.', false); }
+      });
+      d.append(tt, dd, st, b); box.append(d);
+    }
+    const takenOthers = qs.filter(q => q.status === 'taken' && q.takenBy !== team.id);
+    for (const q of takenOthers) {
+      const d = document.createElement('div'); d.className = 'q';
+      const tt = document.createElement('div'); tt.className = 'tt'; tt.textContent = q.title + ' (' + q.points + ' Punkte)';
+      const st = document.createElement('span'); st.className = 'bys'; st.textContent = 'Unterwegs bei ' + nameOf(q.takenBy);
+      d.append(tt, st); box.append(d);
+    }
+  }
+
+  function flash(el, text, good) {
+    el.className = 'msg ' + (good ? 'ok' : 'err');
+    el.textContent = text;
+    setTimeout(() => { el.textContent = ''; el.className = 'msg'; }, 6000);
+  }
+
+  /* ---------- Geheimcode ---------- */
+  const rw = $('reward');
+  rw.addEventListener('input', () => { $('btnRedeem').disabled = !rw.value.trim(); });
+  $('btnRedeem').addEventListener('click', async () => {
+    $('btnRedeem').disabled = true;
+    const r = await call({ kind: 'redeem', code: team.code, reward: rw.value.trim() });
+    if (r.ok) {
+      team.points = r.data.points;
+      $('score').textContent = team.points;
+      rw.value = '';
+      flash($('rewardMsg'), 'Code eingelöst! Punkte sind gutgeschrieben.', true);
+    } else {
+      flash($('rewardMsg'), r.data.error || 'Fehlgeschlagen.', false);
+    }
+    $('btnRedeem').disabled = !rw.value.trim();
+  });
+
+  /* ---------- Auto-Login ---------- */
+  (async () => {
+    let c = '';
+    try { c = sessionStorage.getItem(TEAM_KEY) || ''; } catch {}
+    if (!c) return;
+    const r = await call({ kind: 'login', code: c });
+    if (r.ok) { team = r.data.team; team.code = c; showApp(); }
+  })();
+  setInterval(() => { if (team) loadQuests(); }, 8000);
+</script>
+</body>
+</html>

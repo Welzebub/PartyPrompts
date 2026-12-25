@@ -16,7 +16,7 @@ const MAX_USER_COMMENT = 100;    // Zeichen pro Gästekommentar
 const MAX_USER_COMMENTS = 10;    // Gästekommentare pro Beitrag
 const BOOT = crypto.randomBytes(4).toString('hex'); // ändert sich bei jedem Serverstart
 
-const DEFAULT_SETTINGS = { ticker: true, intros: true, authors: true, reactions: true, scoreboard: true };
+const DEFAULT_SETTINGS = { ticker: true };
 // Teams: vier feste Plätze, Namen und Punkte werden in data.json mitgespeichert
 const TEAMS = 4;
 const MAX_SCORE_LOG = 30;
@@ -42,6 +42,13 @@ function validateShort(raw, max) {
   return { text };
 }
 function newId() { return crypto.randomBytes(6).toString('hex'); }
+// Zufälliger Einlöse-Code, ohne leicht verwechselbare Zeichen (O/0, I/1)
+const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+function newCode() {
+  let s = '';
+  for (let i = 0; i < 6; i++) s += CODE_CHARS[crypto.randomInt(CODE_CHARS.length)];
+  return s.slice(0, 3) + '-' + s.slice(3);
+}
 function normalizeState(d) {
   if (Array.isArray(d)) d = { posts: d };   // altes Format: nur eine Liste von Beiträgen
   d = d && typeof d === 'object' ? d : {};
@@ -74,7 +81,8 @@ function normalizeState(d) {
     const x = inTeams.find(y => y && y.id === 't' + (i + 1)) || {};
     const pts = Math.round(Number(x.points));
     out.teams.push({ id: 't' + (i + 1), name: clean1(x.name, 30) || DEFAULT_TEAM_NAMES[i],
-                     points: Number.isFinite(pts) ? Math.max(-9999, Math.min(9999, pts)) : 0 });
+                     points: Number.isFinite(pts) ? Math.max(-9999, Math.min(9999, pts)) : 0,
+                     code: clean1(x.code, 24).toUpperCase().replace(/\s+/g, '') });
   }
   // Punkte-Chronik: zuletzt vergebene Aufgaben, damit die Moderation nachvollziehen kann, wofür es Punkte gab
   out.scores = [];
@@ -82,6 +90,32 @@ function normalizeState(d) {
     const delta = Math.round(Number(e && e.delta));
     if (!out.teams.some(tm => tm.id === (e && e.team)) || !Number.isFinite(delta) || !delta) continue;
     out.scores.push({ team: e.team, delta, reason: clean1(e.reason, 80), t: Number(e.t) || Date.now() });
+  }
+  // Quests: Aufgaben, die Teams auf /team annehmen und abschließen können
+  out.quests = [];
+  for (const q of (Array.isArray(d.quests) ? d.quests : []).slice(0, 50)) {
+    const title = clean1(q && q.title, 80);
+    if (!title) continue;
+    const pts = Math.round(Number(q && q.points));
+    out.quests.push({
+      id: /^[a-f0-9]{4,32}$/.test(String(q.id || '')) ? q.id : newId(),
+      title, desc: clean1(q.desc, 200), points: Number.isFinite(pts) ? Math.max(0, pts) : 0,
+      status: ['open', 'taken', 'done'].includes(q.status) ? q.status : 'open',
+      takenBy: out.teams.some(tm => tm.id === q.takenBy) ? q.takenBy : '',
+      t: Number(q.t) || Date.now()
+    });
+  }
+  // Einlöse-Codes: einmal gültig, eingelöst vom ersten Team
+  out.codes = [];
+  for (const c of (Array.isArray(d.codes) ? d.codes : []).slice(0, 200)) {
+    const code = clean1(c && c.code, 20).toUpperCase().replace(/\s+/g, '');
+    if (!code) continue;
+    const pts = Math.round(Number(c && c.points));
+    out.codes.push({
+      id: /^[a-f0-9]{4,32}$/.test(String(c.id || '')) ? c.id : newId(),
+      code, points: Number.isFinite(pts) ? Math.max(0, pts) : 0, reason: clean1(c.reason, 80),
+      usedBy: out.teams.some(tm => tm.id === c.usedBy) ? c.usedBy : '', usedAt: Number(c.usedAt) || 0
+    });
   }
   return out;
 }
@@ -97,7 +131,7 @@ function save() { try { fs.writeFileSync(DATA_FILE, JSON.stringify(S)); } catch 
 
 const lastPost = new Map(), lastEntry = new Map();
 function clientIp(req) { return (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim(); }
-const pages = { '/': 'index.html', '/show': 'show.html', '/admin': 'admin.html', '/extras': 'extras.html' };
+const pages = { '/': 'index.html', '/show': 'show.html', '/admin': 'admin.html', '/extras': 'extras.html', '/team': 'team.html' };
 
 function send(res, code, body, type = 'application/json; charset=utf-8', extra = {}) {
   res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Boot': BOOT, ...extra });
@@ -127,7 +161,7 @@ http.createServer((req, res) => {
   if (p === '/api/state' && req.method === 'GET') {
     return send(res, 200, {
       posts: S.posts.map(({ id, text, comments }) => ({ id, text, comments: comments.map(c => ({ id: c.id, text: c.text })) })),
-      settings: S.settings, teams: S.teams, scores: S.scores
+      settings: S.settings, teams: S.teams.map(({ id, name, points }) => ({ id, name, points })), scores: S.scores
     });
   }
   if (p === '/api/posts' && req.method === 'GET') {
@@ -217,7 +251,7 @@ http.createServer((req, res) => {
       S.scores.push({ team: team.id, delta, reason: clean1(d.reason, 80), t: Date.now() });
       if (S.scores.length > MAX_SCORE_LOG) S.scores.splice(0, S.scores.length - MAX_SCORE_LOG);
       save();
-      send(res, 200, { ok: true, teams: S.teams, scores: S.scores });
+      send(res, 200, { ok: true, teams: S.teams.map(({ id, name, points }) => ({ id, name, points })), scores: S.scores });
     });
   }
   if (p === '/api/scores' && req.method === 'DELETE') {
@@ -237,9 +271,122 @@ http.createServer((req, res) => {
         if (name) t.name = name;
         const pts = Math.round(Number(x.points));
         if (Number.isFinite(pts)) t.points = Math.max(-9999, Math.min(9999, pts));
+        if (x.code !== undefined) t.code = clean1(x.code, 24).toUpperCase().replace(/\s+/g, '');
       }
       save();
-      send(res, 200, { ok: true, teams: S.teams });
+      send(res, 200, { ok: true, teams: S.teams.map(({ id, name, points }) => ({ id, name, points })) });
+    });
+  }
+
+  // Quests (öffentlich): Teams sehen Aufgaben auf /team; anlegen/löschen nur in der Moderation
+  if (p === '/api/quests' && req.method === 'GET') {
+    return send(res, 200, {
+      quests: S.quests.map(({ id, title, desc, points, status, takenBy }) => ({ id, title, desc, points, status, takenBy })),
+      teams: S.teams.map(({ id, name, points }) => ({ id, name, points }))
+    });
+  }
+  if (p === '/api/quests' && req.method === 'POST') {
+    if (!isAdmin(url)) return send(res, 403, { error: 'Kein Zugriff.' });
+    return readJson(req, d => {
+      const title = clean1(d.title, 80);
+      if (!title) return send(res, 400, { error: 'Bitte einen Titel angeben.' });
+      if (S.quests.length >= 50) return send(res, 507, { error: 'Zu viele Quests.' });
+      const pts = Math.round(Number(d.points));
+      S.quests.push({ id: newId(), title, desc: clean1(d.desc, 200), points: Number.isFinite(pts) ? Math.max(0, pts) : 0,
+                      status: 'open', takenBy: '', t: Date.now() });
+      save();
+      send(res, 201, { ok: true, quests: S.quests });
+    });
+  }
+  const qd = p.match(/^\/api\/quests\/([a-f0-9]+)$/);
+  if (qd && req.method === 'DELETE') {
+    if (!isAdmin(url)) return send(res, 403, { error: 'Kein Zugriff.' });
+    S.quests = S.quests.filter(x => x.id !== qd[1]);
+    save();
+    return send(res, 200, { ok: true, quests: S.quests });
+  }
+
+  // Punkte-Codes: erzeugen, einsehen und löschen nur in der Moderation
+  if (p === '/api/codes' && req.method === 'GET') {
+    if (!isAdmin(url)) return send(res, 403, { error: 'Kein Zugriff.' });
+    return send(res, 200, { ok: true, codes: S.codes });
+  }
+  if (p === '/api/codes' && req.method === 'POST') {
+    if (!isAdmin(url)) return send(res, 403, { error: 'Kein Zugriff.' });
+    return readJson(req, d => {
+      const count = Math.min(20, Math.max(1, Math.round(Number(d.count)) || 1));
+      const pts = Math.round(Number(d.points));
+      if (!Number.isFinite(pts) || !pts) return send(res, 400, { error: 'Bitte eine Punktzahl angeben.' });
+      const made = [];
+      for (let i = 0; i < count && S.codes.length < 200; i++) {
+        let code;
+        do { code = newCode(); } while (S.codes.some(x => x.code === code));
+        const entry = { id: newId(), code, points: Math.min(9999, pts), reason: clean1(d.reason, 80), usedBy: '', usedAt: 0 };
+        S.codes.push(entry); made.push(entry.code);
+      }
+      save();
+      send(res, 201, { ok: true, codes: S.codes, count: made.length, made });
+    });
+  }
+  const cdd = p.match(/^\/api\/codes\/([a-f0-9]+)$/);
+  if (cdd && req.method === 'DELETE') {
+    if (!isAdmin(url)) return send(res, 403, { error: 'Kein Zugriff.' });
+    S.codes = S.codes.filter(x => x.id !== cdd[1]);
+    save();
+    return send(res, 200, { ok: true, codes: S.codes });
+  }
+
+  // Team-Infos inkl. Codes: nur für die Moderation
+  if (p === '/api/teaminfo' && req.method === 'GET') {
+    if (!isAdmin(url)) return send(res, 403, { error: 'Kein Zugriff.' });
+    return send(res, 200, { ok: true, teams: S.teams });
+  }
+
+  // Team-Aktionen auf /team: Login per Team-Code, Quest annehmen/abschließen, Code einlösen
+  if (p === '/api/team' && req.method === 'POST') {
+    const ip = clientIp(req), now = Date.now();
+    if (now - (lastEntry.get(ip) || 0) < COOLDOWN_ENTRY_MS) return send(res, 429, { error: 'Kurz warten, dann nochmal.' });
+    return readJson(req, d => {
+      const tc = String(d.code || '').trim().toUpperCase().replace(/\s+/g, '');
+      if (!tc) return send(res, 400, { error: 'Bitte den Team-Code eingeben.' });
+      const team = S.teams.find(t => t.code && t.code === tc);
+      if (!team) return send(res, 403, { error: 'Dieser Team-Code ist unbekannt.' });
+      if (d.kind === 'login') {
+        lastEntry.set(ip, now);
+        return send(res, 200, { ok: true, team: { id: team.id, name: team.name, points: team.points } });
+      }
+      if (d.kind === 'take' || d.kind === 'finish') {
+        const q = S.quests.find(x => x.id === d.questId);
+        if (!q) return send(res, 404, { error: 'Quest nicht gefunden.' });
+        if (d.kind === 'take') {
+          if (q.status !== 'open') return send(res, 409, { error: 'Diese Quest ist schon vergeben.' });
+          lastEntry.set(ip, now);
+          q.status = 'taken'; q.takenBy = team.id; q.t = now;
+          save();
+          return send(res, 200, { ok: true });
+        }
+        if (q.status !== 'taken' || q.takenBy !== team.id) return send(res, 409, { error: 'Diese Quest läuft nicht für euer Team.' });
+        lastEntry.set(ip, now);
+        q.status = 'done';
+        team.points = Math.max(-9999, Math.min(9999, team.points + q.points));
+        S.scores.push({ team: team.id, delta: q.points, reason: 'Quest abgeschlossen: ' + q.title, t: Date.now() });
+        if (S.scores.length > MAX_SCORE_LOG) S.scores.splice(0, S.scores.length - MAX_SCORE_LOG);
+        save();
+        return send(res, 200, { ok: true, points: team.points });
+      }
+      if (d.kind === 'redeem') {
+        const rc = String(d.reward || '').trim().toUpperCase().replace(/\s+/g, '');
+        const c = rc && S.codes.find(x => x.code === rc && !x.usedBy);
+        if (!c) return send(res, 404, { error: 'Dieser Code ist unbekannt oder schon benutzt.' });
+        lastEntry.set(ip, now);
+        c.usedBy = team.id; c.usedAt = Date.now();
+        team.points = Math.max(-9999, Math.min(9999, team.points + c.points));
+        S.scores.push({ team: team.id, delta: c.points, reason: c.reason || 'Geheimcode eingelöst', t: Date.now() });
+        if (S.scores.length > MAX_SCORE_LOG) S.scores.splice(0, S.scores.length - MAX_SCORE_LOG);
+        save();
+        return send(res, 200, { ok: true, points: team.points });
+      }
+      return send(res, 400, { error: 'Unbekannte Aktion.' });
     });
   }
 

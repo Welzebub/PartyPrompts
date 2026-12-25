@@ -25,6 +25,8 @@
   #teamsBox input { max-width:16rem; padding:.4rem .5rem; font:inherit; }
   #teamsBox .pts { font-weight:600; white-space:nowrap; min-width:7rem; text-align:right; }
   #scoreReason { max-width:22rem; padding:.4rem .5rem; font:inherit; }
+  .teamcode { max-width:10rem; padding:.4rem .5rem; font:inherit; text-transform:uppercase; }
+  #qTitle, #qDesc, #cReason, #cPts, #cCount { padding:.4rem .5rem; font:inherit; }
   #status { min-height:1.4rem; font-weight:600; }
   #status.err { color:#b00020; }
   #status.ok { color:#1b6e2d; }
@@ -32,7 +34,7 @@
 </style>
 </head>
 <body>
-<nav aria-label="Weitere Seiten"><a href="/">Eingabe</a><a href="/extras">Extras</a><a href="/show">Diashow</a></nav>
+<nav aria-label="Weitere Seiten"><a href="/">Eingabe</a><a href="/extras">Extras</a><a href="/show">Diashow</a><a href="/team">Team</a></nav>
 <h1>Moderation</h1>
 <div id="keybox" hidden>
   <label>Admin-Schlüssel <input id="k" type="password" autocomplete="off"></label>
@@ -52,7 +54,8 @@
 
 <h2>Teams &amp; Punkte</h2>
 <p class="hint">Vergibt Punkte für gelöste Aufgaben. Der „Grund" landet in der Chronik und hilft dir später zu sehen, wofür es Punkte gab.
-  Teamnamen einfach ändern – sie werden beim Verlassen des Felds gespeichert.</p>
+  Teamnamen einfach ändern – sie werden beim Verlassen des Felds gespeichert. Jedes Team braucht einen <strong>Team-Code</strong>,
+  um sich auf der Seite /team anzumelden (eigener Text, z. B. ROT oder DRACHE).</p>
 <label for="scoreReason" style="display:block;font-weight:700;margin:.6rem 0 .3rem;">Grund für die nächsten Punkte (optional)</label>
 <input id="scoreReason" type="text" autocomplete="off" placeholder="z. B. Rätsel gelöst">
 <ul id="teamsBox"></ul>
@@ -62,6 +65,27 @@
 </div>
 <h3 style="margin:1.4rem 0 .3rem;font-size:1rem;">Chronik</h3>
 <ul id="scoreLog"></ul>
+
+<h2>Quests &amp; Codes</h2>
+<p class="hint">Quests erscheinen auf der Team-Seite (/team). Ein Team nimmt sie dort an, schließt sie ab und bekommt die Punkte automatisch
+  gutgeschrieben und auf dem Bildschirm angesagt. Punkte-Codes kann jedes Team dort ebenfalls eingeben – ein Code gilt genau einmal.</p>
+<h3 style="margin:1rem 0 .3rem;font-size:1rem;">Neue Quest</h3>
+<div class="btns">
+  <input id="qTitle" type="text" placeholder="Titel, z. B. Kuchen beschaffen" style="flex:1 1 14rem">
+  <input id="qPts" type="number" min="1" max="999" value="10" style="width:5rem" aria-label="Punkte">
+  <input id="qDesc" type="text" placeholder="Beschreibung (optional)" style="flex:1 1 12rem">
+  <button id="qAdd" type="button">Anlegen</button>
+</div>
+<ul id="questBox"></ul>
+<h3 style="margin:1.4rem 0 .3rem;font-size:1rem;">Punkte-Codes</h3>
+<p class="hint">Erzeugt zufällige Codes (z. B. zum Verteilen auf Zetteln). Gewertet wird für das erste Team, das den Code eingibt.</p>
+<div class="btns">
+  <input id="cPts" type="number" min="1" max="999" value="5" style="width:5rem" aria-label="Punkte">
+  <input id="cCount" type="number" min="1" max="20" value="1" style="width:4rem" aria-label="Anzahl">
+  <input id="cReason" type="text" placeholder="Grund (optional), z. B. Siegel gefunden" style="flex:1 1 14rem">
+  <button id="cAdd" type="button">Erzeugen</button>
+</div>
+<ul id="codeBox"></ul>
 
 <h2>Dauerhaft sichern</h2>
 <p class="hint">Im kostenlosen Render-Tarif gehen Beiträge, Gästekommentare, alle Listen und Einstellungen bei einem Neustart oder neuen Deploy verloren.
@@ -122,6 +146,7 @@
   let teams = [];
   function fillTeams() {
     teams = cur.teams || [];
+    for (const t of teams) t.code = (cur.teamCodes || {})[t.id] || '';
     const box = $('teamsBox');
     box.textContent = '';
     for (const t of teams) {
@@ -133,6 +158,11 @@
         if (!name) { nm.value = t.name; return; }
         t.name = name; saveTeams();
       });
+      const cd = document.createElement('input');
+      cd.type = 'text'; cd.className = 'teamcode'; cd.value = (cur.teamCodes || {})[t.id] || ''; cd.maxLength = 24;
+      cd.placeholder = 'Team-Code'; cd.autocomplete = 'off';
+      cd.setAttribute('aria-label', 'Code von Team ' + t.id);
+      cd.addEventListener('change', () => { t.code = cd.value.trim().toUpperCase().replace(/\s+/g, ''); saveTeams(); });
       const pts = document.createElement('span'); pts.className = 'pts'; pts.textContent = t.points + ' Punkte';
       const btns = document.createElement('div'); btns.className = 'btns';
       for (const dlt of [-5, -1, 1, 5, 10]) {
@@ -141,7 +171,7 @@
         b.onclick = () => givePoints(t, dlt);
         btns.append(b);
       }
-      row.append(nm, pts, btns);
+      row.append(nm, cd, pts, btns);
       box.append(row);
     }
   }
@@ -155,7 +185,9 @@
     }
   }
   async function saveTeams() {
-    const r = await call('PUT', '/api/teams', { teams: teams.map(t => ({ id: t.id, name: t.name, points: t.points })) });
+    const codeKnown = !!cur.teamCodes;   // ohne geladene Codes nichts überschreiben
+    const r = await call('PUT', '/api/teams', { teams: teams.map(t => ({ id: t.id, name: t.name, points: t.points,
+                   ...(codeKnown ? { code: t.code || '' } : {}) })) });
     if (r) { const d = await r.json(); cur.teams = d.teams; fillTeams(); setStatus('Gespeichert.', true); }
   }
   $('zeroAll').onclick = async () => {
@@ -184,6 +216,62 @@
       ul.append(li);
     }
   }
+
+  /* ---------- Quests & Codes ---------- */
+  const teamNameOf = id => ((cur.teams || []).find(t => t.id === id) || {}).name || id;
+  function qstatus(q) {
+    if (q.status === 'done') return 'abgeschlossen' + (q.takenBy ? ' von ' + teamNameOf(q.takenBy) : '');
+    if (q.status === 'taken') return 'angenommen von ' + teamNameOf(q.takenBy);
+    return 'offen';
+  }
+  async function loadQC() {
+    try {
+      const q = await (await fetch('/api/quests', { cache: 'no-store' })).json();
+      renderQuests(q.quests || []);
+    } catch {}
+    const c = await call('GET', '/api/codes');
+    if (c) renderCodes((await c.json()).codes || []);
+  }
+  function renderQuests(list) {
+    const ul = $('questBox'); ul.textContent = '';
+    if (!list.length) { const li = document.createElement('li'); li.textContent = 'Noch keine Quests angelegt.'; ul.append(li); return; }
+    for (const q of list) {
+      const li = document.createElement('li');
+      const s = document.createElement('span'); s.className = 'txt';
+      s.textContent = q.title + ' (' + q.points + ' Pt.) – ' + qstatus(q) + (q.desc ? ' – ' + q.desc : '');
+      const btns = document.createElement('div'); btns.className = 'btns';
+      const d = document.createElement('button'); d.textContent = 'Löschen';
+      d.onclick = async () => { if (await call('DELETE', '/api/quests/' + q.id)) loadQC(); };
+      btns.append(d); li.append(s, btns); ul.append(li);
+    }
+  }
+  $('qAdd').onclick = async () => {
+    const r = await call('POST', '/api/quests', { title: $('qTitle').value, points: Number($('qPts').value) || 1, desc: $('qDesc').value });
+    if (r) { $('qTitle').value = ''; $('qDesc').value = ''; setStatus('Quest angelegt.', true); loadQC(); }
+  };
+  function renderCodes(list) {
+    const ul = $('codeBox'); ul.textContent = '';
+    if (!list.length) { const li = document.createElement('li'); li.textContent = 'Noch keine Codes erzeugt.'; ul.append(li); return; }
+    for (const c of list.slice().reverse()) {
+      const li = document.createElement('li');
+      const s = document.createElement('span'); s.className = 'txt';
+      s.textContent = c.code + ' (' + c.points + ' Pt.' + (c.reason ? ' – ' + c.reason : '') + ')'
+        + (c.usedBy ? ' – eingelöst von ' + teamNameOf(c.usedBy) : ' – offen');
+      const btns = document.createElement('div'); btns.className = 'btns';
+      const d = document.createElement('button'); d.textContent = 'Löschen';
+      d.onclick = async () => { if (await call('DELETE', '/api/codes/' + c.id)) loadQC(); };
+      btns.append(d); li.append(s, btns); ul.append(li);
+    }
+  }
+  $('cAdd').onclick = async () => {
+    const r = await call('POST', '/api/codes', { points: Number($('cPts').value) || 1, reason: $('cReason').value,
+                   count: Math.min(20, Math.max(1, Number($('cCount').value) || 1)) });
+    if (r) {
+      const d = await r.json();
+      setStatus(d.count + ' Code(s) erzeugt: ' + d.made.join(', '), true);
+      $('cReason').value = ''; loadQC();
+    }
+  };
 
   /* ---------- Beiträge ---------- */
   function startEdit(li, p) {
@@ -238,7 +326,9 @@
     try {
       const s = await fetchState();
       cur = { settings: s.settings, teams: s.teams || [], scores: s.scores || [] };
-      fillSettings(); fillTeams(); renderLog(); renderPosts(s.posts);
+      const ti = await call('GET', '/api/teaminfo');
+      if (ti) { const td = await ti.json(); cur.teamCodes = {}; for (const x of td.teams) cur.teamCodes[x.id] = x.code || ''; }
+      fillSettings(); fillTeams(); renderLog(); renderPosts(s.posts); loadQC();
     } catch { setStatus('Der Server antwortet nicht.'); }
   }
 

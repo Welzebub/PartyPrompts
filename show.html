@@ -94,7 +94,7 @@
 <div id="hint"></div>
 <div id="qr"><div id="qrbox" role="img" aria-label="QR-Code zur Eingabeseite"></div><div id="qrcap">Mitmachen</div></div>
 <nav id="nav" aria-label="Navigation">
-  <a href="/">Eingabe</a><a href="/extras">Kommentare</a><a href="/admin">Moderation</a>
+  <a href="/">Eingabe</a><a href="/extras">Kommentare</a><a href="/team">Team</a><a href="/admin">Moderation</a>
 </nav>
 <script>// QR Code Generator for JavaScript
 // Copyright (c) 2009 Kazuhiko Arase
@@ -119,7 +119,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   } catch { $('qr').hidden = true; }
 
   let all = new Map(), seen = new Set(), fresh = [], bag = [], last = null, first = true, boot = null;
-  let current = null, teamsList = [], scoresSeenT = 0, annTimer = null;
+  let current = null, teamsList = [], scoresSeenT = null, annTimer = null;
   // Bis zur ersten Antwort des Servers ist der Streifen aus (verhindert Aufblitzen)
   let settings = { ticker: false };
 
@@ -200,7 +200,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       const sc = s.scores || [];
       if (sc.length) {
         const newest = sc[sc.length - 1];
-        if ((newest.t || 0) > scoresSeenT) { scoresSeenT = newest.t || 0; showAnnouncement(newest); }
+        if (scoresSeenT === null) scoresSeenT = newest.t || 0;   // beim ersten Laden nichts ansagen
+        else if ((newest.t || 0) > scoresSeenT) { scoresSeenT = newest.t || 0; showAnnouncement(newest); }
       }
     } catch {} finally { clearTimeout(to); }
   }
