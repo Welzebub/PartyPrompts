@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Partypost – Mitmachen</title>
+<title>Partypost – Kommentare</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&family=MedievalSharp&display=swap" rel="stylesheet">
@@ -17,13 +17,12 @@
     box-shadow:0 0 2.5rem rgba(0,0,0,.45); }
   h1 { font-family:"MedievalSharp",Georgia,serif; font-size:2rem; margin:0 0 .4rem; font-weight:400;
     color:var(--gold); letter-spacing:.03em; }
-  h2 { font-family:"MedievalSharp",Georgia,serif; font-size:1.3rem; margin:2.2rem 0 .3rem; font-weight:400; color:var(--gold); }
   p { color:var(--muted); line-height:1.5; margin:0 0 1rem; }
   label { display:block; font-weight:700; margin:1rem 0 .35rem; }
-  input[type=text], input[type=search], select, textarea { width:100%; padding:.85rem 1rem; font:inherit; font-size:1.05rem;
+  input[type=search], textarea { width:100%; padding:.85rem 1rem; font:inherit; font-size:1.05rem;
     color:var(--ink); background:var(--parch); border:2px solid var(--gold); border-radius:4px; }
   textarea { height:6rem; resize:none; }
-  input:focus, select:focus, textarea:focus { outline:none; border-color:var(--parch); box-shadow:0 0 .6rem var(--gold); }
+  input:focus, textarea:focus { outline:none; border-color:var(--parch); box-shadow:0 0 .6rem var(--gold); }
   .row { display:flex; justify-content:space-between; color:var(--muted); margin:.4rem 0 .8rem; font-size:.95rem; }
   button.go { width:100%; padding:.95rem; font-family:"MedievalSharp",Georgia,serif; font-size:1.2rem; font-weight:400;
     color:var(--ink); background:var(--gold); border:0; border-radius:4px; cursor:pointer; margin-top:.4rem; letter-spacing:.03em; }
@@ -44,25 +43,9 @@
 </head>
 <body>
 <main>
-  <h1>Mehr mitmachen</h1>
-  <p>Füttere den Bildschirm mit eigenen Zutaten. Alles erscheint anonym und kann vom Gastgeber gelöscht werden.</p>
+  <h1>Kommentieren</h1>
+  <p>Such dir einen Beitrag aus und schreib etwas dazu. Dein Kommentar erscheint golden, wenn dieser Beitrag auf dem Bildschirm läuft.</p>
 
-  <h2>Neuen Eintrag hinzufügen</h2>
-  <label for="type">Was möchtest du hinzufügen?</label>
-  <select id="type">
-    <option value="author">Verfasser*in (erscheint als „~Verfasser*in: Name“)</option>
-    <option value="username">Online-Username (für Likes und Kommentare)</option>
-    <option value="intro">Header (Zeile über einem Beitrag)</option>
-    <option value="comment">Zufalls-Kommentar (für beliebige Beiträge)</option>
-  </select>
-  <label for="entry">Dein Eintrag</label>
-  <input id="entry" type="text" autocomplete="off">
-  <div class="row"><span id="entryHint"></span><span id="entryCount"></span></div>
-  <button class="go" id="entryBtn" disabled>Hinzufügen</button>
-  <div class="msg" id="entryMsg" role="status"></div>
-
-  <h2>Kommentar zu einem Beitrag</h2>
-  <p>Such dir einen Beitrag aus und schreib etwas dazu. Dein Kommentar erscheint immer fett, wenn dieser Beitrag auf dem Bildschirm läuft.</p>
   <label for="search">Beitrag suchen</label>
   <input id="search" type="search" placeholder="Suchbegriff eingeben" autocomplete="off">
   <div id="posts" role="group" aria-label="Beiträge"></div>
@@ -77,25 +60,8 @@
 </main>
 <script>
   const $ = id => document.getElementById(id);
-  const TYPES = {
-    author:   { max: 40,  hint: 'z. B. Gandalf, Graf Dracula, Ritter Kunibert' },
-    username: { max: 30,  hint: 'z. B. FalknerFritz' },
-    intro:    { max: 100, hint: 'z. B. Der Herold verkündet:' },
-    comment:  { max: 100, hint: 'z. B. Pest!' }
-  };
   const len = s => [...s].length;
 
-  /* ---------- Eintrag hinzufügen ---------- */
-  const type = $('type'), entry = $('entry'), entryBtn = $('entryBtn'), entryMsg = $('entryMsg');
-  function updEntry() {
-    const t = TYPES[type.value];
-    entry.maxLength = t.max;
-    $('entryHint').textContent = t.hint;
-    $('entryCount').textContent = len(entry.value) + ' / ' + t.max;
-    entryBtn.disabled = !entry.value.trim();
-  }
-  type.addEventListener('change', updEntry);
-  entry.addEventListener('input', updEntry);
   async function send(url, body, msgEl) {
     msgEl.className = 'msg'; msgEl.textContent = '';
     try {
@@ -105,16 +71,7 @@
       return true;
     } catch (e) { msgEl.className = 'msg err'; msgEl.textContent = e.message; return false; }
   }
-  entryBtn.addEventListener('click', async () => {
-    entryBtn.disabled = true;
-    if (await send('/api/entries', { type: type.value, text: entry.value }, entryMsg)) {
-      entry.value = ''; entryMsg.textContent = 'Ist drin! Du kannst gleich noch einen hinzufügen.';
-    }
-    updEntry();
-  });
-  updEntry();
 
-  /* ---------- Kommentar zu einem Beitrag ---------- */
   const search = $('search'), box = $('posts'), cmt = $('cmt'), cmtBtn = $('cmtBtn'), cmtMsg = $('cmtMsg');
   let posts = [], selected = null;
   function updCmt() {

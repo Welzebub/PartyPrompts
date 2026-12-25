@@ -21,6 +21,10 @@
   textarea { width:100%; height:11rem; padding:1rem; font:inherit; font-size:1.15rem; color:var(--ink);
     background:var(--parch); border:2px solid var(--gold); border-radius:4px; resize:none; }
   textarea:focus { outline:none; border-color:var(--parch); box-shadow:0 0 .6rem var(--gold); }
+  select { width:100%; padding:.85rem 1rem; font:inherit; font-size:1.05rem; color:var(--ink);
+    background:var(--parch); border:2px solid var(--gold); border-radius:4px; }
+  select:focus { outline:none; border-color:var(--parch); box-shadow:0 0 .6rem var(--gold); }
+  label.tl { display:block; font-weight:700; margin:.6rem 0 .3rem; }
   .row { display:flex; justify-content:space-between; align-items:center; margin:.6rem 0 1.2rem; color:var(--muted); }
   #count.warn { color:var(--gold); font-weight:700; }
   button { width:100%; padding:1rem; font-family:"MedievalSharp",Georgia,serif; font-size:1.3rem; font-weight:400;
@@ -41,6 +45,8 @@
   <h1>Partypost</h1>
   <p>Schreib einen Gag, ein Gerücht oder einen Gedanken. Er erscheint anonym auf dem großen Bildschirm.</p>
   <textarea id="t" maxlength="280" placeholder="Was sollen alle erfahren?" aria-label="Dein Beitrag"></textarea>
+  <label class="tl" for="team">Dein Team (freiwillig)</label>
+  <select id="team" aria-label="Dein Team"></select>
   <div class="row"><span>Max. 280 Zeichen</span><span id="count">0 / 280</span></div>
   <button id="b" disabled>Auf den Bildschirm</button>
   <div id="msg" role="status"></div>
@@ -49,7 +55,8 @@
 </main>
 <script>
   const t = document.getElementById('t'), b = document.getElementById('b'),
-        count = document.getElementById('count'), msg = document.getElementById('msg');
+        count = document.getElementById('count'), msg = document.getElementById('msg'),
+        teamSel = document.getElementById('team');
   function update() {
     const n = [...t.value].length;
     count.textContent = n + ' / 280';
@@ -60,7 +67,7 @@
   b.addEventListener('click', async () => {
     b.disabled = true; msg.className = ''; msg.textContent = '';
     try {
-      const r = await fetch('/api/posts', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ text: t.value }) });
+      const r = await fetch('/api/posts', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ text: t.value, team: teamSel.value }) });
       const d = await r.json();
       if (!r.ok) throw new Error(d.error || 'Das hat nicht geklappt.');
       t.value = ''; msg.textContent = 'Gesendet! Gleich siehst du es auf dem Bildschirm.';
@@ -68,6 +75,21 @@
     update();
   });
   update();
+
+  // Teams für die Auswahl laden
+  (async () => {
+    try {
+      const s = await (await fetch('/api/state', { cache: 'no-store' })).json();
+      const opt0 = document.createElement('option');
+      opt0.value = ''; opt0.textContent = '– ohne Team –';
+      teamSel.append(opt0);
+      for (const tm of s.teams || []) {
+        const o = document.createElement('option');
+        o.value = tm.id; o.textContent = tm.name + ' (' + tm.points + ' Punkte)';
+        teamSel.append(o);
+      }
+    } catch {}
+  })();
 </script>
 </body>
 </html>

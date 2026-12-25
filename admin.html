@@ -42,11 +42,7 @@
 
 <h2>Anzeige</h2>
 <div class="opts">
-  <label><input type="checkbox" id="s_ticker"> Herolds-Balken anzeigen</label>
-  <label><input type="checkbox" id="s_intros"> Zufällige Header über den Beiträgen</label>
-  <label><input type="checkbox" id="s_authors"> Zufällige Verfasser*innen unter den Beiträgen</label>
-  <label><input type="checkbox" id="s_reactions"> Zufällige Likes und Kommentare (Gästekommentare erscheinen immer)</label>
-  <label><input type="checkbox" id="s_scoreboard"> Punktestand der Teams auf dem Bildschirm anzeigen</label>
+  <label><input type="checkbox" id="s_ticker"> Team-Streifen oben am Bildschirm anzeigen</label>
 </div>
 <p class="hint">Änderungen gelten sofort und erscheinen innerhalb weniger Sekunden auf dem Bildschirm.</p>
 
@@ -66,8 +62,6 @@
 </div>
 <h3 style="margin:1.4rem 0 .3rem;font-size:1rem;">Chronik</h3>
 <ul id="scoreLog"></ul>
-
-<div id="lists"></div>
 
 <h2>Dauerhaft sichern</h2>
 <p class="hint">Im kostenlosen Render-Tarif gehen Beiträge, Gästekommentare, alle Listen und Einstellungen bei einem Neustart oder neuen Deploy verloren.
@@ -94,13 +88,6 @@
   keybox.hidden = !!key;
   let editing = false, cur = { settings: {} };
 
-  const LISTS = [
-    { key: 'intros',      title: 'Header',                  hint: 'Zeilen, die zufällig über einem Beitrag stehen. Eine Zeile pro Eintrag.' },
-    { key: 'authors',     title: 'Verfasser*innen',         hint: 'Angezeigt als „~Verfasser*in: Name“. Eine Zeile pro Name. Auch Teil des Namenspools für Likes und Kommentare.' },
-    { key: 'usernames',   title: 'Online-Usernamen',        hint: 'Zweiter Namenspool für Likes und Kommentare. Eine Zeile pro Name.' },
-    { key: 'commentPool', title: 'Zufalls-Kommentare',      hint: 'Kurze Kommentare, die zufällig unter Beiträgen erscheinen. Eine Zeile pro Kommentar.' }
-  ];
-
   function setStatus(msg, ok) { status.textContent = msg || ''; status.className = msg ? (ok ? 'ok' : 'err') : ''; }
   function needKey(msg) { key = ''; keybox.hidden = false; setStatus(msg); try { sessionStorage.removeItem('pp_key'); } catch {} }
   $('kb').onclick = () => {
@@ -122,18 +109,14 @@
 
   /* ---------- Einstellungen ---------- */
   function fillSettings() {
-    const s = cur.settings;
-    $('s_ticker').checked = !!s.ticker; $('s_intros').checked = !!s.intros; $('s_authors').checked = !!s.authors;
-    $('s_reactions').checked = !!s.reactions; $('s_scoreboard').checked = !!s.scoreboard;
+    $('s_ticker').checked = !!cur.settings.ticker;
   }
   async function saveSettings() {
-    const body = { ticker: $('s_ticker').checked, intros: $('s_intros').checked, authors: $('s_authors').checked,
-                   reactions: $('s_reactions').checked, scoreboard: $('s_scoreboard').checked };
-    const r = await call('PUT', '/api/settings', body);
+    const r = await call('PUT', '/api/settings', { ticker: $('s_ticker').checked });
     if (r) { cur.settings = (await r.json()).settings; setStatus('Gespeichert.', true); }
     fillSettings();
   }
-  ['s_ticker', 's_intros', 's_authors', 's_reactions', 's_scoreboard'].forEach(id => $(id).addEventListener('change', saveSettings));
+  $('s_ticker').addEventListener('change', saveSettings);
 
   /* ---------- Teams & Punkte ---------- */
   let teams = [];
@@ -202,28 +185,6 @@
     }
   }
 
-  /* ---------- Textlisten ---------- */
-  function buildLists() {
-    const box = $('lists');
-    for (const L of LISTS) {
-      const h = document.createElement('h2'); h.textContent = L.title;
-      const p = document.createElement('p'); p.className = 'hint'; p.textContent = L.hint;
-      const ta = document.createElement('textarea'); ta.className = 'list'; ta.id = 'list_' + L.key; ta.setAttribute('aria-label', L.title);
-      const btns = document.createElement('div'); btns.className = 'btns'; btns.style.marginTop = '.5rem';
-      const save = document.createElement('button'); save.type = 'button'; save.textContent = 'Speichern';
-      const reset = document.createElement('button'); reset.type = 'button'; reset.textContent = 'Auf Standard zurücksetzen';
-      save.onclick = () => saveList(L.key, ta.value.split('\n'));
-      reset.onclick = () => { if (confirm(L.title + ' auf die Standardliste zurücksetzen? Eigene Änderungen und Gäste-Einträge gehen verloren.')) saveList(L.key, null); };
-      btns.append(save, reset);
-      box.append(h, p, ta, btns);
-    }
-  }
-  function fillLists() { for (const L of LISTS) $('list_' + L.key).value = (cur[L.key] || []).join('\n'); }
-  async function saveList(name, value) {
-    const r = await call('PUT', '/api/lists', { [name]: value });
-    if (r) { const d = await r.json(); for (const L of LISTS) cur[L.key] = d[L.key]; fillLists(); setStatus('Gespeichert.', true); }
-  }
-
   /* ---------- Beiträge ---------- */
   function startEdit(li, p) {
     editing = true;
@@ -247,7 +208,8 @@
     if (!list.length) { l.textContent = 'Noch keine Beiträge.'; return; }
     for (const p of list.slice().reverse()) {
       const li = document.createElement('li');
-      const s = document.createElement('span'); s.className = 'txt'; s.textContent = p.text;
+      const tn = (cur.teams || []).find(t => t.id === p.team);
+      const s = document.createElement('span'); s.className = 'txt'; s.textContent = (tn ? '[' + tn.name + '] ' : '') + p.text;
       const btns = document.createElement('div'); btns.className = 'btns';
       const e = document.createElement('button'); e.textContent = 'Bearbeiten'; e.onclick = () => startEdit(li, p);
       const d = document.createElement('button'); d.textContent = 'Löschen';
@@ -276,8 +238,7 @@
     try {
       const s = await fetchState();
       cur = { settings: s.settings, teams: s.teams || [], scores: s.scores || [] };
-      for (const L of LISTS) cur[L.key] = s[L.key];
-      fillSettings(); fillLists(); fillTeams(); renderLog(); renderPosts(s.posts);
+      fillSettings(); fillTeams(); renderLog(); renderPosts(s.posts);
     } catch { setStatus('Der Server antwortet nicht.'); }
   }
 
@@ -333,7 +294,7 @@
     if (r) { const d = await r.json(); setStatus('Backup eingespielt (' + d.posts + ' Beiträge).', true); loadAll(); }
   };
 
-  buildLists(); loadAll(); setInterval(loadPosts, 5000);
+  loadAll(); setInterval(loadPosts, 5000);
 </script>
 </body>
 </html>
