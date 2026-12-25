@@ -6,90 +6,79 @@
 <title>Partypost – Bildschirm</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&family=MedievalSharp&display=swap" rel="stylesheet">
 <style>
-  :root { --tickh: 0px; --qpad: 2vmin; --xh: 28vmin; --qw: calc(max(14vmin,84px) + 2.4vmin); }
+  :root { --tickh: 0px; --qpad: 6.5vmin; --xh: 28vmin; --qw: calc(max(14vmin,84px) + 2.4vmin);
+          --gold:#e0b44c; --parch:#f4e4bc; }
   html, body { margin:0; height:100%; overflow:hidden; }
-  body { font-family:"Trebuchet MS","Segoe UI",system-ui,sans-serif; color:#fff6e0; background:#2b1055;
+  body { font-family:"IM Fell English",Georgia,"Palatino Linotype",serif; color:var(--parch); background:#5b1a1a;
     transition: background-color 1.2s ease; }
   body.tick { --tickh: max(10vmin,52px); }
-  body.silent { --qpad: 6.5vmin; }
 
   #stage { position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
-    padding:8vmin 8vmin calc(7vmin + var(--tickh) + var(--xh)); }
+    padding:11vmin 11vmin calc(11vmin + var(--tickh) + var(--xh)); }
   #card { display:flex; flex-direction:column; align-items:center; max-width:min(90vw, calc(100vw - 2 * (var(--qpad) + var(--qw) + 3vmin))); text-align:center; overflow-wrap:anywhere;
     opacity:0; transition:opacity .9s ease; position:relative; z-index:2; }
   #card.on { opacity:1; }
   #card p { margin:0; }
   #main { max-width:100%; }
   /* Rangfolge: 1. eigener Text, 2. Header, 3. Verfasser*in, 4. Likes und Kommentare */
-  #intro { color:#ffb703; font-weight:700; font-size:max(.5em,2.8vmin); letter-spacing:.02em; margin-bottom:1.1em; line-height:1.25; }
-  #text { font-weight:800; line-height:1.15; }
-  #author { text-align:right; font-style:italic; font-weight:400; opacity:.8; font-size:max(.33em,2.2vmin); margin-top:1.8em; }
+  #intro { font-family:"MedievalSharp",Georgia,serif; color:var(--gold); font-size:max(.5em,2.8vmin); letter-spacing:.03em; margin-bottom:1.1em; line-height:1.25; }
+  #text { font-family:"MedievalSharp",Georgia,serif; font-weight:400; line-height:1.3; letter-spacing:.02em;
+    text-shadow:0 .2vmin .8vmin rgba(0,0,0,.55); }
+  #author { text-align:right; font-style:italic; font-weight:400; opacity:.85; font-size:max(.38em,2.4vmin); margin-top:1.8em; }
   #intro:empty, #author:empty, #likes:empty { display:none; }
   /* Likes und Kommentare: fester Streifen unten links.
      Die Position hängt nicht von der Länge des Beitrags ab. */
   #extras { position:fixed; left:var(--qpad); right:var(--qpad); bottom:calc(var(--tickh) + var(--qpad));
     height:var(--xh); display:flex; align-items:flex-start; justify-content:flex-start; gap:1.8em;
-    font-size:max(2vmin,12px); text-align:left; z-index:5; }
+    font-size:max(2.2vmin,13px); text-align:left; z-index:5; }
   #extras[hidden], #cwrap[hidden] { display:none; }
-  #likes { flex:0 0 12em; opacity:.6; line-height:1.35; overflow-wrap:anywhere; }
+  #likes { flex:0 0 12em; opacity:.7; line-height:1.35; overflow-wrap:anywhere; }
   #likes .big { font-size:1.25em; margin-bottom:.3em; }
-  #likes .heart { color:#ff6b81; }
+  #likes .heart { color:#e05a5a; }
   #likes .gef { font-size:.8em; opacity:.85; margin-left:.1em; }
   #likes .nm { display:block; }
   #cwrap { flex:0 1 40em; min-width:0; }
-  #chead { font-size:.8em; font-weight:700; letter-spacing:.12em; opacity:.4; }
-  .c { margin-top:.7em; line-height:1.25; opacity:.55; }
+  #chead { font-family:"MedievalSharp",Georgia,serif; font-size:.85em; letter-spacing:.12em; color:var(--gold); opacity:.6; }
+  .c { margin-top:.7em; line-height:1.25; opacity:.6; }
   .c .n { display:block; font-weight:700; font-size:.85em; opacity:.85; }
   .c .t { display:block; }
-  .c.u { opacity:.95; font-size:1.15em; font-weight:700; }
+  .c.u { opacity:1; font-size:1.15em; font-weight:700; color:var(--gold); }
 
   #hint { position:fixed; left:2vmin; top:1vmin; font-size:max(2vmin,12px); opacity:.7; z-index:5; }
   #nav { position:fixed; right:calc(var(--qpad) + var(--qw) + 2vmin); top:1vmin; display:flex; gap:1.6vmin; align-items:center; z-index:5;
     font-size:max(2vmin,12px); background:rgba(0,0,0,.5); padding:.5vmin 1.6vmin; border-radius:2vmin;
     transition:opacity .6s ease; }
-  #nav a, #nav button { color:inherit; font:inherit; background:none; border:0; padding:0; cursor:pointer; text-decoration:underline; }
+  #nav a { color:inherit; font:inherit; text-decoration:underline; }
   body:not(.active) #nav:not(:focus-within) { opacity:0; }
 
   /* QR-Code (immer sichtbar) */
   #qr { position:fixed; right:var(--qpad); top:var(--qpad); z-index:6;
     display:flex; flex-direction:column; align-items:center; gap:.6vmin; }
-  #qrbox { width:max(14vmin,84px); background:#fff; padding:1.2vmin; border-radius:1vmin; }
+  #qrbox { width:max(14vmin,84px); background:#fff; padding:1.2vmin; border-radius:1vmin; border:.4vmin solid var(--gold); }
   #qrbox svg { display:block; width:100%; height:auto; }
-  #qrcap { font-size:max(1.8vmin,11px); opacity:.9; text-shadow:0 0 .6vmin #000; }
+  #qrcap { font-family:"MedievalSharp",Georgia,serif; font-size:max(1.8vmin,11px); opacity:.95; text-shadow:0 0 .6vmin #000; }
 
-  /* Breaking-News-Ticker (per Moderation ein-/ausschaltbar) */
+  /* Herolds-Ticker (per Moderation ein-/ausschaltbar) */
   #ticker { display:none; position:absolute; left:0; right:0; bottom:0; height:max(10vmin,52px); z-index:4;
-    background:rgba(0,0,0,.72); border-top:.5vmin solid #d90429; }
+    background:rgba(25,10,5,.88); border-top:.5vmin solid var(--gold); }
   body.tick #ticker { display:flex; }
-  #tlabel { flex:none; display:flex; align-items:center; padding:0 3vmin; background:#d90429; color:#fff;
-    font-weight:800; font-size:max(3.4vmin,16px); letter-spacing:.04em; }
+  #tlabel { flex:none; display:flex; align-items:center; padding:0 3vmin; background:#8b1a1a; color:var(--parch);
+    border-right:.4vmin solid var(--gold);
+    font-family:"MedievalSharp",Georgia,serif; font-size:max(3.4vmin,16px); letter-spacing:.06em; }
   #tview { flex:1; overflow:hidden; display:flex; align-items:center; }
-  #ttrack { display:flex; width:max-content; white-space:nowrap; align-items:center; font-size:max(4vmin,18px); color:#fff; will-change:transform; }
-  #ttrack i { font-style:normal; color:#ffb703; margin:0 3vmin; }
+  #ttrack { display:flex; width:max-content; white-space:nowrap; align-items:center; font-family:"MedievalSharp",Georgia,serif;
+    font-size:max(4vmin,18px); color:var(--parch); will-change:transform; }
+  #ttrack i { font-style:normal; color:var(--gold); margin:0 3vmin; }
   @keyframes scroll { from { transform:translateX(0); } to { transform:translateX(-50%); } }
 
-  /* Stummfilm-Modus */
-  #frame, #grain, #vignette { display:none; position:absolute; pointer-events:none; }
-  body.silent { background:#000; color:#fff; }
-  body.silent #stage { padding:11vmin 11vmin calc(11vmin + var(--tickh) + var(--xh)); animation: flicker 4.3s steps(1) infinite; }
-  body.silent #card { font-family:"Cinzel Decorative","Cinzel","Palatino Linotype",Georgia,serif; letter-spacing:.03em; }
-  body.silent #text { font-weight:700; line-height:1.35; }
-  body.silent #intro { color:#fff; font-size:max(.48em,2.6vmin); opacity:.9; }
-  body.silent #extras { font-family:Georgia,"Palatino Linotype",serif; letter-spacing:0; }
-  body.silent #likes .heart { color:#fff; }
-  body.silent #ticker { background:#000; border-top:.5vmin double #fff; }
-  body.silent #tlabel { background:#000; color:#fff; border-right:.4vmin solid #fff; font-family:"Cinzel Decorative","Cinzel",Georgia,serif; }
-  body.silent #ttrack { font-family:"Cinzel Decorative","Cinzel",Georgia,serif; }
-  body.silent #ttrack i { color:#fff; }
-  body.silent #frame { display:block; inset:4.5vmin 4.5vmin calc(4.5vmin + var(--tickh)) 4.5vmin; border:.6vmin double #fff; z-index:1; }
-  body.silent #vignette { display:block; inset:0; z-index:3; background:radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,.85) 100%); }
-  body.silent #grain { display:block; inset:-50%; z-index:3; opacity:.13; animation: grain .7s steps(6) infinite;
-    background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>"); }
-  @keyframes grain { 0%{transform:translate(0,0)} 20%{transform:translate(-4%,3%)} 40%{transform:translate(3%,-5%)} 60%{transform:translate(-6%,-2%)} 80%{transform:translate(5%,4%)} 100%{transform:translate(0,0)} }
-  @keyframes flicker { 0%,100%{opacity:1} 30%{opacity:.95} 31%{opacity:1} 72%{opacity:.97} 73%{opacity:1} }
-  @media (prefers-reduced-motion: reduce) { body, #card { transition:none; } body.silent #grain, body.silent #stage { animation:none; } }
+  /* Rahmen und Vignette */
+  #frame, #vignette { position:absolute; pointer-events:none; }
+  #frame { inset:4.5vmin 4.5vmin calc(4.5vmin + var(--tickh)) 4.5vmin; border:.7vmin double var(--gold); z-index:1;
+    box-shadow:inset 0 0 3vmin rgba(0,0,0,.45); }
+  #vignette { inset:0; z-index:3; background:radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,.6) 100%); }
+  @media (prefers-reduced-motion: reduce) { body, #card { transition:none; } }
 </style>
 </head>
 <body>
@@ -100,15 +89,14 @@
     <div id="cwrap" hidden><div id="chead">Kommentare</div><div id="comments"></div></div>
   </div>
 </div></div>
-<div id="frame"></div><div id="vignette"></div><div id="grain"></div>
+<div id="frame"></div><div id="vignette"></div>
 <div id="hint"></div>
 <div id="qr"><div id="qrbox" role="img" aria-label="QR-Code zur Eingabeseite"></div><div id="qrcap">Mitmachen</div></div>
 <nav id="nav" aria-label="Navigation">
   <a href="/">Eingabe</a><a href="/extras">Extras</a><a href="/admin">Moderation</a>
-  <button id="mode" type="button" aria-pressed="false">Stummfilm-Modus</button>
 </nav>
 <div id="ticker" aria-label="Alle bisherigen Beiträge">
-  <div id="tlabel">BREAKING NEWS</div>
+  <div id="tlabel">HEROLDSRUF</div>
   <div id="tview"><div id="ttrack"></div></div>
 </div>
 <script>// QR Code Generator for JavaScript
@@ -118,10 +106,11 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 <script>
   const $ = id => document.getElementById(id);
   const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const COLORS = ['#2b1055','#7a1f5c','#0b5563','#a33b20','#1f4d2b','#3a2a8c'];
+  // Heraldische Hintergrundfarben: Burgunder, Waldgrün, Königsblau, Eichenbraun, Purpur, Petrol
+  const COLORS = ['#5b1a1a','#1f3d2b','#1b2a5e','#4a3220','#3d1f4d','#10444a'];
   const card = $('card'), introEl = $('intro'), textEl = $('text'), authorEl = $('author'),
         extrasEl = $('extras'), likesEl = $('likes'), cwrapEl = $('cwrap'), commentsEl = $('comments'),
-        track = $('ttrack'), tview = $('tview'), modeBtn = $('mode');
+        track = $('ttrack'), tview = $('tview');
   $('hint').textContent = 'Mitmachen: ' + location.host;
 
   /* ---------- QR-Code zur Eingabeseite ---------- */
@@ -133,12 +122,11 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   } catch { $('qr').hidden = true; }
 
   let all = new Map(), seen = new Set(), fresh = [], bag = [], last = null, first = true, boot = null;
-  let current = null, lastList = [], silent = false, lastSwitch = performance.now();
+  let current = null, lastList = [];
   // Bis zur ersten Antwort des Servers ist alles aus (verhindert Aufblitzen)
-  let settings = { ticker: false, intros: false, authors: false, reactions: false, autoSwitch: false, switchMinutes: 3 };
+  let settings = { ticker: false, intros: false, authors: false, reactions: false };
   let introList = [], authorList = [], userList = [], poolComments = [];
   const bags = { intro: [], author: [] }, lastPick = { intro: null, author: null };
-  try { silent = localStorage.getItem('pp_mode') === 'silent'; } catch {}
 
   function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
   function pick(kind, list) {
@@ -153,35 +141,13 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     return v;
   }
 
-  /* ---------- Modus ---------- */
-  function sizeFor(n) {
-    if (silent) return n <= 40 ? '8vmin' : n <= 90 ? '6vmin' : n <= 160 ? '4.8vmin' : '3.8vmin';
-    return n <= 40 ? '10vmin' : n <= 90 ? '7.5vmin' : n <= 160 ? '6vmin' : '4.8vmin';
-  }
+  /* ---------- Darstellung ---------- */
+  function sizeFor(n) { return n <= 40 ? '8vmin' : n <= 90 ? '6vmin' : n <= 160 ? '4.8vmin' : '3.8vmin'; }
   function paint(p) {
-    document.body.style.backgroundColor = silent ? '#000' : COLORS[parseInt(p.id.slice(0, 4), 16) % COLORS.length];
+    document.body.style.backgroundColor = COLORS[parseInt(p.id.slice(0, 4), 16) % COLORS.length];
     card.style.fontSize = sizeFor([...p.text].length);
   }
-  function applyMode() {
-    document.body.classList.toggle('silent', silent);
-    modeBtn.textContent = silent ? 'Modern-Modus' : 'Stummfilm-Modus';
-    modeBtn.setAttribute('aria-pressed', String(silent));
-    if (current) paint(current); else document.body.style.backgroundColor = silent ? '#000' : COLORS[0];
-    tickSig = ''; renderTicker(lastList);   // andere Schrift = andere Breite
-  }
-  modeBtn.addEventListener('click', () => {
-    silent = !silent; lastSwitch = performance.now();
-    try { localStorage.setItem('pp_mode', silent ? 'silent' : 'modern'); } catch {}
-    applyMode();
-  });
-  // Automatischer Wechsel: nur zwischen zwei Beiträgen, wenn der Text ausgeblendet ist
-  function maybeAutoSwitch() {
-    if (!settings.autoSwitch) { lastSwitch = performance.now(); return; }
-    if (performance.now() - lastSwitch >= settings.switchMinutes * 60000) {
-      silent = !silent; lastSwitch = performance.now();
-      applyMode();
-    }
-  }
+  document.body.style.backgroundColor = COLORS[0];
 
   /* ---------- Einstellungen aus der Moderation ---------- */
   function applySettings(s) {
@@ -200,12 +166,12 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     if (sig === tickSig) return;
     const prog = tickDur ? (((performance.now() - tickStart) / 1000) % tickDur) / tickDur : 0;
     track.style.animation = 'none';
-    const items = list.length ? list.map(p => p.text) : ['Noch keine Eilmeldungen. Schreibt los unter ' + location.host];
+    const items = list.length ? list.map(p => p.text) : ['Noch keine Kunde eingetroffen. Verkündet etwas unter ' + location.host];
     const half = n => {
       const f = document.createDocumentFragment();
       for (let k = 0; k < n; k++) for (const t of items) {
         const s = document.createElement('span'); s.textContent = t;
-        const d = document.createElement('i'); d.textContent = '\u25C6';
+        const d = document.createElement('i'); d.textContent = '\u269C';
         f.append(s, d);
       }
       return f;
@@ -345,13 +311,12 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       const p = next();
       card.classList.remove('on');
       await sleep(900);
-      maybeAutoSwitch();
       if (!p) {
         current = null;
-        document.body.style.backgroundColor = silent ? '#000' : COLORS[0];
+        document.body.style.backgroundColor = COLORS[0];
         introEl.textContent = ''; authorEl.textContent = ''; clearExtras();
-        textEl.textContent = 'Noch nichts da. Scannt den QR-Code und schreibt los!';
-        card.style.fontSize = silent ? '5vmin' : '6vmin';
+        textEl.textContent = 'Noch keine Kunde eingetroffen. Scannt das Siegel (QR-Code) und verkündet etwas!';
+        card.style.fontSize = '5vmin';
         card.classList.add('on');
         await sleep(4000);
         await poll();
@@ -382,9 +347,9 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   }
   ['mousemove', 'pointerdown', 'keydown', 'touchstart'].forEach(e => addEventListener(e, activate, { passive: true }));
 
-  applyMode(); activate(); wake();
+  activate(); wake();
   if (document.fonts && document.fonts.load) {
-    document.fonts.load('700 1em "Cinzel Decorative"').then(() => { tickSig = ''; renderTicker(lastList); }).catch(() => {});
+    document.fonts.load('1em "MedievalSharp"').then(() => { tickSig = ''; renderTicker(lastList); }).catch(() => {});
   }
   setInterval(poll, 4000);
   loop();

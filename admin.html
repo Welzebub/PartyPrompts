@@ -39,12 +39,10 @@
 
 <h2>Anzeige</h2>
 <div class="opts">
-  <label><input type="checkbox" id="s_ticker"> Breaking-News-Balken anzeigen (in allen Modi)</label>
+  <label><input type="checkbox" id="s_ticker"> Herolds-Balken anzeigen</label>
   <label><input type="checkbox" id="s_intros"> Zufällige Header über den Beiträgen</label>
   <label><input type="checkbox" id="s_authors"> Zufällige Verfasser*innen unter den Beiträgen</label>
   <label><input type="checkbox" id="s_reactions"> Zufällige Likes und Kommentare (Gästekommentare erscheinen immer)</label>
-  <label><input type="checkbox" id="s_auto"> Automatisch zwischen Modern und Stummfilm wechseln, alle
-    <input type="number" id="s_min" min="1" max="60" style="width:4.5rem"> Minuten</label>
 </div>
 <p class="hint">Änderungen gelten sofort und erscheinen innerhalb weniger Sekunden auf dem Bildschirm.</p>
 
@@ -109,16 +107,16 @@
   function fillSettings() {
     const s = cur.settings;
     $('s_ticker').checked = !!s.ticker; $('s_intros').checked = !!s.intros; $('s_authors').checked = !!s.authors;
-    $('s_reactions').checked = !!s.reactions; $('s_auto').checked = !!s.autoSwitch; $('s_min').value = s.switchMinutes || 3;
+    $('s_reactions').checked = !!s.reactions;
   }
   async function saveSettings() {
     const body = { ticker: $('s_ticker').checked, intros: $('s_intros').checked, authors: $('s_authors').checked,
-                   reactions: $('s_reactions').checked, autoSwitch: $('s_auto').checked, switchMinutes: Number($('s_min').value) || 3 };
+                   reactions: $('s_reactions').checked };
     const r = await call('PUT', '/api/settings', body);
     if (r) { cur.settings = (await r.json()).settings; setStatus('Gespeichert.', true); }
     fillSettings();
   }
-  ['s_ticker', 's_intros', 's_authors', 's_reactions', 's_auto', 's_min'].forEach(id => $(id).addEventListener('change', saveSettings));
+  ['s_ticker', 's_intros', 's_authors', 's_reactions'].forEach(id => $(id).addEventListener('change', saveSettings));
 
   /* ---------- Textlisten ---------- */
   function buildLists() {

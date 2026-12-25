@@ -77,7 +77,7 @@ const DEFAULT_COMMENTS = [
   'nicht schon wieder', 'Das Orakel hat es kommen sehen', 'Ich hab\'s geahnt', 'Das sind doch Fakten!!!', 'Mimimi',
   'Das ist alles Propaganda!', 'Reptiloiden-Alarm', 'Ist das in der Bibel?'
 ];
-const DEFAULT_SETTINGS = { ticker: true, intros: true, authors: true, reactions: true, autoSwitch: false, switchMinutes: 3 };
+const DEFAULT_SETTINGS = { ticker: true, intros: true, authors: true, reactions: true };
 // Alle bearbeitbaren Textlisten: Schlüssel -> max. Zeichen pro Eintrag, Standardwerte
 const LISTS = {
   intros:      { max: MAX_INTRO,  def: DEFAULT_INTROS },
@@ -104,9 +104,7 @@ function cleanSettings(d, base) {
   d = d && typeof d === 'object' ? d : {};
   base = base || DEFAULT_SETTINGS;
   const b = k => (d[k] === undefined ? !!base[k] : !!d[k]);
-  const m = Math.round(Number(d.switchMinutes));
-  return { ticker: b('ticker'), intros: b('intros'), authors: b('authors'), reactions: b('reactions'), autoSwitch: b('autoSwitch'),
-           switchMinutes: m >= 1 && m <= 60 ? m : base.switchMinutes };
+  return { ticker: b('ticker'), intros: b('intros'), authors: b('authors'), reactions: b('reactions') };
 }
 function validate(raw) {
   const text = String(raw || '').replace(/\s+/g, ' ').trim();
