@@ -81,8 +81,7 @@ function normalizeState(d) {
     const x = inTeams.find(y => y && y.id === 't' + (i + 1)) || {};
     const pts = Math.round(Number(x.points));
     out.teams.push({ id: 't' + (i + 1), name: clean1(x.name, 30) || DEFAULT_TEAM_NAMES[i],
-                     points: Number.isFinite(pts) ? Math.max(-9999, Math.min(9999, pts)) : 0,
-                     code: clean1(x.code, 24).toUpperCase().replace(/\s+/g, '') });
+                     points: Number.isFinite(pts) ? Math.max(-9999, Math.min(9999, pts)) : 0 });
   }
   // Punkte-Chronik: zuletzt vergebene Aufgaben, damit die Moderation nachvollziehen kann, wofür es Punkte gab
   out.scores = [];
@@ -271,7 +270,6 @@ http.createServer((req, res) => {
         if (name) t.name = name;
         const pts = Math.round(Number(x.points));
         if (Number.isFinite(pts)) t.points = Math.max(-9999, Math.min(9999, pts));
-        if (x.code !== undefined) t.code = clean1(x.code, 24).toUpperCase().replace(/\s+/g, '');
       }
       save();
       send(res, 200, { ok: true, teams: S.teams.map(({ id, name, points }) => ({ id, name, points })) });
@@ -336,25 +334,13 @@ http.createServer((req, res) => {
     return send(res, 200, { ok: true, codes: S.codes });
   }
 
-  // Team-Infos inkl. Codes: nur für die Moderation
-  if (p === '/api/teaminfo' && req.method === 'GET') {
-    if (!isAdmin(url)) return send(res, 403, { error: 'Kein Zugriff.' });
-    return send(res, 200, { ok: true, teams: S.teams });
-  }
-
-  // Team-Aktionen auf /team: Login per Team-Code, Quest annehmen/abschließen, Code einlösen
+  // Team-Aktionen auf /team: Quest annehmen/abschließen, Punkte-Code einlösen
   if (p === '/api/team' && req.method === 'POST') {
     const ip = clientIp(req), now = Date.now();
     if (now - (lastEntry.get(ip) || 0) < COOLDOWN_ENTRY_MS) return send(res, 429, { error: 'Kurz warten, dann nochmal.' });
     return readJson(req, d => {
-      const tc = String(d.code || '').trim().toUpperCase().replace(/\s+/g, '');
-      if (!tc) return send(res, 400, { error: 'Bitte den Team-Code eingeben.' });
-      const team = S.teams.find(t => t.code && t.code === tc);
-      if (!team) return send(res, 403, { error: 'Dieser Team-Code ist unbekannt.' });
-      if (d.kind === 'login') {
-        lastEntry.set(ip, now);
-        return send(res, 200, { ok: true, team: { id: team.id, name: team.name, points: team.points } });
-      }
+      const team = S.teams.find(t => t.id === d.team);
+      if (!team) return send(res, 403, { error: 'Wählt zuerst euer Team aus.' });
       if (d.kind === 'take' || d.kind === 'finish') {
         const q = S.quests.find(x => x.id === d.questId);
         if (!q) return send(res, 404, { error: 'Quest nicht gefunden.' });

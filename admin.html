@@ -25,7 +25,6 @@
   #teamsBox input { max-width:16rem; padding:.4rem .5rem; font:inherit; }
   #teamsBox .pts { font-weight:600; white-space:nowrap; min-width:7rem; text-align:right; }
   #scoreReason { max-width:22rem; padding:.4rem .5rem; font:inherit; }
-  .teamcode { max-width:10rem; padding:.4rem .5rem; font:inherit; text-transform:uppercase; }
   #qTitle, #qDesc, #cReason, #cPts, #cCount { padding:.4rem .5rem; font:inherit; }
   #status { min-height:1.4rem; font-weight:600; }
   #status.err { color:#b00020; }
@@ -54,8 +53,8 @@
 
 <h2>Teams &amp; Punkte</h2>
 <p class="hint">Vergibt Punkte für gelöste Aufgaben. Der „Grund" landet in der Chronik und hilft dir später zu sehen, wofür es Punkte gab.
-  Teamnamen einfach ändern – sie werden beim Verlassen des Felds gespeichert. Jedes Team braucht einen <strong>Team-Code</strong>,
-  um sich auf der Seite /team anzumelden (eigener Text, z. B. ROT oder DRACHE).</p>
+  Teamnamen einfach ändern – sie werden beim Verlassen des Felds gespeichert. Auf /team wählt jedes Team sich einfach per Klick aus,
+  Punkte-Codes (unten) lösen die Teams dort direkt ein.</p>
 <label for="scoreReason" style="display:block;font-weight:700;margin:.6rem 0 .3rem;">Grund für die nächsten Punkte (optional)</label>
 <input id="scoreReason" type="text" autocomplete="off" placeholder="z. B. Rätsel gelöst">
 <ul id="teamsBox"></ul>
@@ -78,7 +77,8 @@
 </div>
 <ul id="questBox"></ul>
 <h3 style="margin:1.4rem 0 .3rem;font-size:1rem;">Punkte-Codes</h3>
-<p class="hint">Erzeugt zufällige Codes (z. B. zum Verteilen auf Zetteln). Gewertet wird für das erste Team, das den Code eingibt.</p>
+<p class="hint">Erzeugt zufällige Codes (z. B. auf Zetteln verteilen oder an Questorten verstecken). Jedes Team gibt den Code
+  auf /team ein; gewertet wird für das erste Team, das ihn benutzt.</p>
 <div class="btns">
   <input id="cPts" type="number" min="1" max="999" value="5" style="width:5rem" aria-label="Punkte">
   <input id="cCount" type="number" min="1" max="20" value="1" style="width:4rem" aria-label="Anzahl">
@@ -146,7 +146,6 @@
   let teams = [];
   function fillTeams() {
     teams = cur.teams || [];
-    for (const t of teams) t.code = (cur.teamCodes || {})[t.id] || '';
     const box = $('teamsBox');
     box.textContent = '';
     for (const t of teams) {
@@ -158,11 +157,6 @@
         if (!name) { nm.value = t.name; return; }
         t.name = name; saveTeams();
       });
-      const cd = document.createElement('input');
-      cd.type = 'text'; cd.className = 'teamcode'; cd.value = (cur.teamCodes || {})[t.id] || ''; cd.maxLength = 24;
-      cd.placeholder = 'Team-Code'; cd.autocomplete = 'off';
-      cd.setAttribute('aria-label', 'Code von Team ' + t.id);
-      cd.addEventListener('change', () => { t.code = cd.value.trim().toUpperCase().replace(/\s+/g, ''); saveTeams(); });
       const pts = document.createElement('span'); pts.className = 'pts'; pts.textContent = t.points + ' Punkte';
       const btns = document.createElement('div'); btns.className = 'btns';
       for (const dlt of [-5, -1, 1, 5, 10]) {
@@ -171,7 +165,7 @@
         b.onclick = () => givePoints(t, dlt);
         btns.append(b);
       }
-      row.append(nm, cd, pts, btns);
+      row.append(nm, pts, btns);
       box.append(row);
     }
   }
@@ -185,9 +179,7 @@
     }
   }
   async function saveTeams() {
-    const codeKnown = !!cur.teamCodes;   // ohne geladene Codes nichts überschreiben
-    const r = await call('PUT', '/api/teams', { teams: teams.map(t => ({ id: t.id, name: t.name, points: t.points,
-                   ...(codeKnown ? { code: t.code || '' } : {}) })) });
+    const r = await call('PUT', '/api/teams', { teams: teams.map(t => ({ id: t.id, name: t.name, points: t.points })) });
     if (r) { const d = await r.json(); cur.teams = d.teams; fillTeams(); setStatus('Gespeichert.', true); }
   }
   $('zeroAll').onclick = async () => {
@@ -326,8 +318,6 @@
     try {
       const s = await fetchState();
       cur = { settings: s.settings, teams: s.teams || [], scores: s.scores || [] };
-      const ti = await call('GET', '/api/teaminfo');
-      if (ti) { const td = await ti.json(); cur.teamCodes = {}; for (const x of td.teams) cur.teamCodes[x.id] = x.code || ''; }
       fillSettings(); fillTeams(); renderLog(); renderPosts(s.posts); loadQC();
     } catch { setStatus('Der Server antwortet nicht.'); }
   }
