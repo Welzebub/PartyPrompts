@@ -29,6 +29,13 @@
   #stripe .sep { color:var(--gold); }
   #stripe .empty { opacity:.75; }
 
+  /* Zuletzt erfüllte Quest, dauerhaft unter dem Team-Streifen */
+  #donebar { position:absolute; left:0; right:0; top:var(--tickh); z-index:4; display:flex;
+    align-items:center; justify-content:center; gap:1.2vmin;
+    font-family:"MedievalSharp",Georgia,serif; font-size:max(2.2vmin,13px); color:var(--gold);
+    background:rgba(25,10,5,.6); padding:.5vmin 2vmin; white-space:nowrap; overflow:hidden; }
+  #donebar[hidden] { display:none; }
+
   #stage { position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
     padding:calc(6vmin + var(--tickh)) 8vmin calc(6vmin + var(--xh)); }
   #card { display:flex; flex-direction:column; align-items:center; max-width:min(90vw, calc(100vw - 2 * (var(--qpad) + var(--qw) + 3vmin))); text-align:center; overflow-wrap:anywhere;
@@ -90,6 +97,7 @@
 </div></div>
 <div id="frame"></div><div id="vignette"></div>
 <div id="stripe" aria-label="Punktestand der Teams"></div>
+<div id="donebar" hidden></div>
 <div id="announce" hidden></div>
 <div id="hint"></div>
 <div id="qr"><div id="qrbox" role="img" aria-label="QR-Code zur Eingabeseite"></div><div id="qrcap">Mitmachen</div></div>
@@ -107,7 +115,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   const COLORS = ['#5b1a1a','#1f3d2b','#1b2a5e','#4a3220','#3d1f4d','#10444a'];
   const card = $('card'), teamlineEl = $('teamline'), textEl = $('text'),
         extrasEl = $('extras'), commentsEl = $('comments'),
-        stripeEl = $('stripe'), annEl = $('announce');
+        stripeEl = $('stripe'), annEl = $('announce'), doneEl = $('donebar');
   $('hint').textContent = 'Mitmachen: ' + location.host;
 
   /* ---------- QR-Code zur Eingabeseite ---------- */
@@ -196,6 +204,13 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       if (first) shuffle(bag);
       first = false;
       renderStripe();
+      // Zuletzt erfüllte Quest dauerhaft unter dem Streifen zeigen
+      const dq = s.qdone || [];
+      if (dq.length) {
+        const newest = dq.reduce((a, b) => ((b.t || 0) > (a.t || 0) ? b : a), dq[0]);
+        doneEl.textContent = '\u269C ' + (teamName(newest.doneBy) || 'Ein Team') + ' erfüllte „' + newest.title + '\u201C (+' + newest.points + ' Pt.)';
+        doneEl.hidden = false;
+      } else doneEl.hidden = true;
       // Neue Punktevergabe -> Ansage einblenden
       const sc = s.scores || [];
       if (sc.length) {

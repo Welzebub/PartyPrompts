@@ -21,6 +21,22 @@ const DEFAULT_SETTINGS = { ticker: true };
 const TEAMS = 4;
 const MAX_SCORE_LOG = 30;
 const DEFAULT_TEAM_NAMES = ['Ritterorden', 'Drachenhorde', 'Hexenzirkel', 'Gauklertruppe'];
+// Standard-Quests: erscheinen auf /team, abgehakt sind sie für alle Teams weg
+const DEFAULT_QUESTS = [
+  { title: 'Das Heldenpanorama', desc: 'Fotografiert euer gesamtes Heer: mindestens 10 Teammitglieder in einem Bild.', points: 15 },
+  { title: 'Drache wider Ritter', desc: 'Filmt oder fotografiert den epischen Kampf zweier verkleideter Gäste: Drache gegen Ritter.', points: 10 },
+  { title: 'Ballade der Menge', desc: 'Dichtet eine 2-Zeilen-Ballade über euer Team und singt sie mindestens 5 Leuten vor.', points: 10 },
+  { title: 'Der Alchemistentrank', desc: 'Wählt 3 Zutaten, fragt eine KI, was man daraus mixen kann – und probiert den Trank. Filmt den Moment der Wahrheit!', points: 10 },
+  { title: 'Des Barden Gunst', desc: 'Mixt einem fremden Gast einen Drink und serviert ihn mit höfischer Verbeugung.', points: 5 },
+  { title: 'Bruderkuss des Reiches', desc: 'Umarmt drei Gäste herzlich.', points: 5 },
+  { title: 'Die Tafelrunde versorgen', desc: 'Holt drei Leuten etwas zu essen oder zu trinken.', points: 5 },
+  { title: 'Die Chronik des Schlosses', desc: 'Verewigt euer Team im Gästebuch.', points: 5 },
+  { title: 'Reiter über den Rücken', desc: 'Findet 3 Mitspieler und hüpft gegenseitig über eure Rücken.', points: 5 },
+  { title: 'Ritterprobe des Eisens', desc: 'Macht 10 Kniebeugen in voller Rüstung – Jacke, Kissen oder Decke zählen als Rüstung.', points: 3 }
+];
+function defaultQuests() {
+  return DEFAULT_QUESTS.map(q => ({ id: newId(), title: q.title, desc: q.desc, points: q.points, status: 'open', doneBy: '', t: Date.now() }));
+}
 
 function clean1(s, max) { return [...String(s == null ? '' : s).replace(/\s+/g, ' ').trim()].slice(0, max).join(''); }
 function cleanSettings(d, base) {
@@ -90,17 +106,17 @@ function normalizeState(d) {
     if (!out.teams.some(tm => tm.id === (e && e.team)) || !Number.isFinite(delta) || !delta) continue;
     out.scores.push({ team: e.team, delta, reason: clean1(e.reason, 80), t: Number(e.t) || Date.now() });
   }
-  // Quests: Aufgaben, die Teams auf /team annehmen und abschließen können
-  out.quests = [];
-  for (const q of (Array.isArray(d.quests) ? d.quests : []).slice(0, 50)) {
+  // Quests: gespeicherte übernehmen, sonst die Standard-Aufgaben
+  out.quests = Array.isArray(d.quests) ? [] : defaultQuests();
+  for (const q of (Array.isArray(d.quests) ? d.quests : []).slice(0, 60)) {
     const title = clean1(q && q.title, 80);
     if (!title) continue;
     const pts = Math.round(Number(q && q.points));
     out.quests.push({
       id: /^[a-f0-9]{4,32}$/.test(String(q.id || '')) ? q.id : newId(),
       title, desc: clean1(q.desc, 200), points: Number.isFinite(pts) ? Math.max(0, pts) : 0,
-      status: ['open', 'taken', 'done'].includes(q.status) ? q.status : 'open',
-      takenBy: out.teams.some(tm => tm.id === q.takenBy) ? q.takenBy : '',
+      status: q.status === 'done' ? 'done' : 'open',
+      doneBy: out.teams.some(tm => tm.id === q.doneBy) ? q.doneBy : '',
       t: Number(q.t) || Date.now()
     });
   }
@@ -160,7 +176,8 @@ http.createServer((req, res) => {
   if (p === '/api/state' && req.method === 'GET') {
     return send(res, 200, {
       posts: S.posts.map(({ id, text, comments }) => ({ id, text, comments: comments.map(c => ({ id: c.id, text: c.text })) })),
-      settings: S.settings, teams: S.teams.map(({ id, name, points }) => ({ id, name, points })), scores: S.scores
+      settings: S.settings, teams: S.teams.map(({ id, name, points }) => ({ id, name, points })), scores: S.scores,
+      qdone: S.quests.filter(q => q.status === 'done').map(({ id, title, points, doneBy, t }) => ({ id, title, points, doneBy, t }))
     });
   }
   if (p === '/api/posts' && req.method === 'GET') {
@@ -279,7 +296,7 @@ http.createServer((req, res) => {
   // Quests (öffentlich): Teams sehen Aufgaben auf /team; anlegen/löschen nur in der Moderation
   if (p === '/api/quests' && req.method === 'GET') {
     return send(res, 200, {
-      quests: S.quests.map(({ id, title, desc, points, status, takenBy }) => ({ id, title, desc, points, status, takenBy })),
+      quests: S.quests.map(({ id, title, desc, points, status, doneBy }) => ({ id, title, desc, points, status, doneBy })),
       teams: S.teams.map(({ id, name, points }) => ({ id, name, points }))
     });
   }
@@ -291,10 +308,16 @@ http.createServer((req, res) => {
       if (S.quests.length >= 50) return send(res, 507, { error: 'Zu viele Quests.' });
       const pts = Math.round(Number(d.points));
       S.quests.push({ id: newId(), title, desc: clean1(d.desc, 200), points: Number.isFinite(pts) ? Math.max(0, pts) : 0,
-                      status: 'open', takenBy: '', t: Date.now() });
+                      status: 'open', doneBy: '', t: Date.now() });
       save();
       send(res, 201, { ok: true, quests: S.quests });
     });
+  }
+  if (p === '/api/quests/reset' && req.method === 'POST') {
+    if (!isAdmin(url)) return send(res, 403, { error: 'Kein Zugriff.' });
+    S.quests = defaultQuests();
+    save();
+    return send(res, 200, { ok: true, quests: S.quests });
   }
   const qd = p.match(/^\/api\/quests\/([a-f0-9]+)$/);
   if (qd && req.method === 'DELETE') {
@@ -341,21 +364,14 @@ http.createServer((req, res) => {
     return readJson(req, d => {
       const team = S.teams.find(t => t.id === d.team);
       if (!team) return send(res, 403, { error: 'Wählt zuerst euer Team aus.' });
-      if (d.kind === 'take' || d.kind === 'finish') {
+      if (d.kind === 'complete') {
         const q = S.quests.find(x => x.id === d.questId);
         if (!q) return send(res, 404, { error: 'Quest nicht gefunden.' });
-        if (d.kind === 'take') {
-          if (q.status !== 'open') return send(res, 409, { error: 'Diese Quest ist schon vergeben.' });
-          lastEntry.set(ip, now);
-          q.status = 'taken'; q.takenBy = team.id; q.t = now;
-          save();
-          return send(res, 200, { ok: true });
-        }
-        if (q.status !== 'taken' || q.takenBy !== team.id) return send(res, 409, { error: 'Diese Quest läuft nicht für euer Team.' });
+        if (q.status !== 'open') return send(res, 409, { error: 'Diese Quest hat schon ein anderes Team erfüllt.' });
         lastEntry.set(ip, now);
-        q.status = 'done';
+        q.status = 'done'; q.doneBy = team.id; q.t = now;
         team.points = Math.max(-9999, Math.min(9999, team.points + q.points));
-        S.scores.push({ team: team.id, delta: q.points, reason: 'Quest abgeschlossen: ' + q.title, t: Date.now() });
+        S.scores.push({ team: team.id, delta: q.points, reason: 'Quest erfüllt: ' + q.title, t: Date.now() });
         if (S.scores.length > MAX_SCORE_LOG) S.scores.splice(0, S.scores.length - MAX_SCORE_LOG);
         save();
         return send(res, 200, { ok: true, points: team.points });

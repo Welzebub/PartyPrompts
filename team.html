@@ -26,9 +26,11 @@
   button.go { width:100%; padding:.95rem; font-family:"MedievalSharp",Georgia,serif; font-size:1.2rem; font-weight:400;
     color:var(--ink); background:var(--gold); border:0; border-radius:4px; cursor:pointer; margin-top:.6rem; letter-spacing:.03em; }
   button.go:disabled { opacity:.5; cursor:default; }
-  button.act { width:100%; padding:.9rem; font-family:"MedievalSharp",Georgia,serif; font-size:1.1rem; font-weight:400;
-    color:var(--ink); background:var(--gold); border:0; border-radius:4px; cursor:pointer; margin-top:.4rem; }
+  button.act { width:100%; padding:.85rem; font-family:"MedievalSharp",Georgia,serif; font-size:1.1rem; font-weight:400;
+    color:var(--ink); background:var(--gold); border:0; border-radius:4px; cursor:pointer; margin-top:.5rem; }
   button.act:disabled { opacity:.5; cursor:default; }
+  button.mini { background:none; border:0; color:var(--muted); text-decoration:underline; font:inherit;
+    font-size:.9rem; cursor:pointer; padding:0; }
   button:focus-visible { outline:3px solid var(--parch); outline-offset:2px; }
   .msg { min-height:1.4rem; margin-top:.7rem; font-weight:700; }
   .msg.err { color:#e05a5a; }
@@ -40,9 +42,8 @@
   #tname { text-align:center; font-size:1.1rem; margin-bottom:1.6rem; }
   .q { background:var(--card); border-radius:4px; padding:.7rem .8rem; margin:.5rem 0; }
   .q .tt { font-weight:700; overflow-wrap:anywhere; }
-  .q .dd { color:var(--muted); font-size:.95rem; margin-top:.2rem; overflow-wrap:anywhere; }
-  .q .st { display:inline-block; font-size:.85rem; color:var(--gold); margin-top:.3rem; }
-  .q .bys { display:inline-block; font-size:.85rem; color:var(--muted); margin-top:.3rem; }
+  .q .pts { color:var(--gold); white-space:nowrap; }
+  .q .dd { color:var(--muted); font-size:.95rem; margin-top:.2rem; line-height:1.4; overflow-wrap:anywhere; }
 </style>
 </head>
 <body>
@@ -61,9 +62,15 @@
     <div id="score"></div>
     <p style="text-align:center">Punkte eures Teams</p>
 
-    <h2>Quests</h2>
-    <p>Nehmt eine offene Quest an, erledigt sie – und schließt sie hier ab. Die Punkte werden sofort gutgeschrieben und auf dem Bildschirm angesagt.</p>
+    <h2>Eure Aufgaben</h2>
+    <p>Ihr habt drei Aufgaben vor euch. Habt ihr eine erfüllt, hakt sie ab: Die Punkte wandern direkt zu euch,
+       die Aufgabe ist danach für alle Teams erledigt und wird auf dem Bildschirm verkündet.
+       Gefallen euch die drei nicht? Würfelt neu – hier und da.</p>
     <div id="quests"></div>
+    <div style="text-align:center;margin-top:.6rem">
+      <button class="mini" id="btnReroll" type="button">Neue Aufgaben würfeln</button>
+    </div>
+    <div class="msg" id="qMsg" role="status"></div>
 
     <h2>Punkte-Code einlösen</h2>
     <p>Einen Code vom Gastgeber gefunden? Hier eintragen – er zählt genau einmal.</p>
@@ -80,7 +87,7 @@
 <script>
   const $ = id => document.getElementById(id);
   const TEAM_KEY = 'pp_team_id';
-  let team = null;
+  let team = null, roll = Math.floor(Math.random() * 1e9), lastOpenSig = '';
 
   async function call(payload) {
     const r = await fetch('/api/team', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
@@ -134,55 +141,53 @@
     } catch {}
   }
 
-  /* ---------- Quests ---------- */
-  async function loadQuests() {
+  /* ---------- Aufgaben: 3 zufällige offene Quests ---------- */
+  function pickThree(open) {
+    // deterministischer Misch-Seed pro Team + Würfelstand: die drei bleiben stabil, bis neu gewürfelt wird
+    let seed = roll ^ (team.id.charCodeAt(1) * 2654435761);
+    const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
+    const arr = [...open];
+    for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; }
+    return arr.slice(0, 3);
+  }
+
+  async function loadQuests(force) {
     let qs = [], teams = [];
     try { const s = await (await fetch('/api/quests', { cache: 'no-store' })).json(); qs = s.quests || []; teams = s.teams || []; } catch {}
-    const nameOf = id => (teams.find(t => t.id === id) || {}).name || id;
     if (team) {
       const me = teams.find(t => t.id === team.id);
       if (me) { team.points = me.points; team.name = me.name; $('score').textContent = team.points; $('tname').textContent = '⚜ ' + team.name; }
     }
-    const box = $('quests'); box.textContent = '';
-    const mine = qs.filter(q => q.status === 'taken' && q.takenBy === team.id);
     const open = qs.filter(q => q.status === 'open');
-    if (!mine.length && !open.length) { box.innerHTML = '<p style="color:var(--muted)">Derzeit keine Quests offen. Wartet auf neue Aufgaben!</p>'; return; }
+    // Wenn die offenen Quests sich außerhalb eines Würfelns ändern (z. B. anderes Team hat abgehakt), neu mischen
+    const sig = open.map(q => q.id).join(',');
+    if (sig !== lastOpenSig) { lastOpenSig = sig; if (!force) roll = Math.floor(Math.random() * 1e9); }
 
-    for (const q of mine) {
+    const box = $('quests'); box.textContent = '';
+    if (!open.length) { box.innerHTML = '<p style="color:var(--muted)">Alle Aufgaben sind erfüllt – ihr seid legendär!</p>'; return; }
+
+    for (const q of pickThree(open)) {
       const d = document.createElement('div'); d.className = 'q';
-      const tt = document.createElement('div'); tt.className = 'tt'; tt.textContent = q.title + ' (' + q.points + ' Punkte)';
+      const tt = document.createElement('div'); tt.className = 'tt';
+      tt.append(document.createTextNode(q.title + ' '), Object.assign(document.createElement('span'), { className: 'pts', textContent: '(' + q.points + ' Pt.)' }));
       const dd = document.createElement('div'); dd.className = 'dd'; dd.textContent = q.desc || '';
-      const st = document.createElement('span'); st.className = 'st'; st.textContent = 'Von euch angenommen';
-      const b = document.createElement('button'); b.className = 'act'; b.textContent = 'Abschließen und Punkte kassieren';
+      const b = document.createElement('button'); b.className = 'act'; b.textContent = 'Abhaken und Punkte kassieren';
       b.addEventListener('click', async () => {
         b.disabled = true;
-        const r = await call({ kind: 'finish', team: team.id, questId: q.id });
-        if (r.ok) { team.points = r.data.points; $('score').textContent = team.points; loadQuests(); flash($('rewardMsg'), 'Quest abgeschlossen! +' + q.points + ' Punkte.', true); }
-        else { b.disabled = false; flash($('rewardMsg'), r.data.error || 'Fehlgeschlagen.', false); }
+        const r = await call({ kind: 'complete', team: team.id, questId: q.id });
+        if (r.ok) {
+          team.points = r.data.points;
+          $('score').textContent = team.points;
+          flash($('qMsg'), '„' + q.title + '\\u201C erfüllt! +' + q.points + ' Punkte – wird auf dem Bildschirm verkündet.', true);
+          roll = Math.floor(Math.random() * 1e9);
+          loadQuests(true);
+        } else { b.disabled = false; flash($('qMsg'), r.data.error || 'Fehlgeschlagen.', false); }
       });
-      d.append(tt, dd, st, b); box.append(d);
-    }
-    for (const q of open) {
-      const d = document.createElement('div'); d.className = 'q';
-      const tt = document.createElement('div'); tt.className = 'tt'; tt.textContent = q.title + ' (' + q.points + ' Punkte)';
-      const dd = document.createElement('div'); dd.className = 'dd'; dd.textContent = q.desc || '';
-      const st = document.createElement('span'); st.className = 'st'; st.textContent = 'Offen';
-      const b = document.createElement('button'); b.className = 'act'; b.textContent = 'Annehmen';
-      b.addEventListener('click', async () => {
-        b.disabled = true;
-        const r = await call({ kind: 'take', team: team.id, questId: q.id });
-        if (r.ok) loadQuests();
-        else { b.disabled = false; flash($('rewardMsg'), r.data.error || 'Fehlgeschlagen.', false); }
-      });
-      d.append(tt, dd, st, b); box.append(d);
-    }
-    for (const q of qs.filter(q => q.status === 'taken' && q.takenBy !== team.id)) {
-      const d = document.createElement('div'); d.className = 'q';
-      const tt = document.createElement('div'); tt.className = 'tt'; tt.textContent = q.title + ' (' + q.points + ' Punkte)';
-      const st = document.createElement('span'); st.className = 'bys'; st.textContent = 'Unterwegs bei ' + nameOf(q.takenBy);
-      d.append(tt, st); box.append(d);
+      d.append(tt, dd, b); box.append(d);
     }
   }
+
+  $('btnReroll').addEventListener('click', () => { roll = Math.floor(Math.random() * 1e9); lastOpenSig = ''; loadQuests(true); });
 
   function flash(el, text, good) {
     el.className = 'msg ' + (good ? 'ok' : 'err');

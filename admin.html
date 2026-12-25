@@ -66,14 +66,16 @@
 <ul id="scoreLog"></ul>
 
 <h2>Quests &amp; Codes</h2>
-<p class="hint">Quests erscheinen auf der Team-Seite (/team). Ein Team nimmt sie dort an, schließt sie ab und bekommt die Punkte automatisch
-  gutgeschrieben und auf dem Bildschirm angesagt. Punkte-Codes kann jedes Team dort ebenfalls eingeben – ein Code gilt genau einmal.</p>
+<p class="hint">Auf /team sieht jedes Team 3 zufällige offene Quests und hakt sie dort ab – abgehakt sind sie für alle Teams weg,
+  die Punkte werden gutgeschrieben und auf dem Bildschirm angesagt. Standard-Quests sind vorgefertigt; eigene kannst du unten anlegen.
+  Punkte-Codes kann jedes Team dort ebenfalls eingeben – ein Code gilt genau einmal.</p>
 <h3 style="margin:1rem 0 .3rem;font-size:1rem;">Neue Quest</h3>
 <div class="btns">
   <input id="qTitle" type="text" placeholder="Titel, z. B. Kuchen beschaffen" style="flex:1 1 14rem">
   <input id="qPts" type="number" min="1" max="999" value="10" style="width:5rem" aria-label="Punkte">
   <input id="qDesc" type="text" placeholder="Beschreibung (optional)" style="flex:1 1 12rem">
   <button id="qAdd" type="button">Anlegen</button>
+  <button id="qReset" type="button">Standard-Quests wiederherstellen</button>
 </div>
 <ul id="questBox"></ul>
 <h3 style="margin:1.4rem 0 .3rem;font-size:1rem;">Punkte-Codes</h3>
@@ -212,9 +214,7 @@
   /* ---------- Quests & Codes ---------- */
   const teamNameOf = id => ((cur.teams || []).find(t => t.id === id) || {}).name || id;
   function qstatus(q) {
-    if (q.status === 'done') return 'abgeschlossen' + (q.takenBy ? ' von ' + teamNameOf(q.takenBy) : '');
-    if (q.status === 'taken') return 'angenommen von ' + teamNameOf(q.takenBy);
-    return 'offen';
+    return q.status === 'done' ? 'erfüllt von ' + teamNameOf(q.doneBy) : 'offen';
   }
   async function loadQC() {
     try {
@@ -237,6 +237,11 @@
       btns.append(d); li.append(s, btns); ul.append(li);
     }
   }
+  $('qReset').onclick = async () => {
+    if (!confirm('Alle Quests durch die 10 Standard-Quests ersetzen? Erfüllte Quests verschwinden aus der Liste (Punkte bleiben).')) return;
+    const r = await call('POST', '/api/quests/reset');
+    if (r) { setStatus('Standard-Quests wiederhergestellt.', true); loadQC(); }
+  };
   $('qAdd').onclick = async () => {
     const r = await call('POST', '/api/quests', { title: $('qTitle').value, points: Number($('qPts').value) || 1, desc: $('qDesc').value });
     if (r) { $('qTitle').value = ''; $('qDesc').value = ''; setStatus('Quest angelegt.', true); loadQC(); }
