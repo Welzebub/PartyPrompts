@@ -4,34 +4,40 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Partypost – Mitmachen</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&family=MedievalSharp&display=swap" rel="stylesheet">
 <style>
-  :root { --bg:#2b1055; --fg:#fff6e0; --accent:#ffb703; --muted:#c9b8ee; --card:#3a1a6e; }
+  :root { --bg:#5b1a1a; --gold:#e0b44c; --parch:#f4e4bc; --muted:#cdb180; --ink:#3a2510; --card:#4a2317; }
   * { box-sizing: border-box; }
-  body { margin:0; min-height:100vh; background:var(--bg); color:var(--fg);
-    font-family:"Trebuchet MS","Segoe UI",system-ui,sans-serif; display:flex; justify-content:center; }
-  main { width:100%; max-width:36rem; padding:2rem 1.25rem 3rem; }
-  h1 { font-size:2rem; margin:0 0 .4rem; font-weight:800; letter-spacing:-.02em; }
-  h2 { font-size:1.3rem; margin:2.2rem 0 .3rem; }
+  body { margin:0; min-height:100vh; background:var(--bg); color:var(--parch);
+    font-family:"IM Fell English",Georgia,"Palatino Linotype",serif; display:flex; justify-content:center; }
+  main { width:100%; max-width:36rem; padding:2rem 1.5rem 3rem; margin:1rem auto;
+    border:.35rem double var(--gold); border-radius:6px; background:rgba(0,0,0,.18);
+    box-shadow:0 0 2.5rem rgba(0,0,0,.45); }
+  h1 { font-family:"MedievalSharp",Georgia,serif; font-size:2rem; margin:0 0 .4rem; font-weight:400;
+    color:var(--gold); letter-spacing:.03em; }
+  h2 { font-family:"MedievalSharp",Georgia,serif; font-size:1.3rem; margin:2.2rem 0 .3rem; font-weight:400; color:var(--gold); }
   p { color:var(--muted); line-height:1.5; margin:0 0 1rem; }
   label { display:block; font-weight:700; margin:1rem 0 .35rem; }
   input[type=text], input[type=search], select, textarea { width:100%; padding:.85rem 1rem; font:inherit; font-size:1.05rem;
-    color:#1d0a3d; background:var(--fg); border:3px solid transparent; border-radius:12px; }
+    color:var(--ink); background:var(--parch); border:2px solid var(--gold); border-radius:4px; }
   textarea { height:6rem; resize:none; }
-  input:focus, select:focus, textarea:focus { outline:none; border-color:var(--accent); }
+  input:focus, select:focus, textarea:focus { outline:none; border-color:var(--parch); box-shadow:0 0 .6rem var(--gold); }
   .row { display:flex; justify-content:space-between; color:var(--muted); margin:.4rem 0 .8rem; font-size:.95rem; }
-  button.go { width:100%; padding:.95rem; font:inherit; font-size:1.1rem; font-weight:800; color:#2b1055;
-    background:var(--accent); border:0; border-radius:12px; cursor:pointer; margin-top:.4rem; }
+  button.go { width:100%; padding:.95rem; font-family:"MedievalSharp",Georgia,serif; font-size:1.2rem; font-weight:400;
+    color:var(--ink); background:var(--gold); border:0; border-radius:4px; cursor:pointer; margin-top:.4rem; letter-spacing:.03em; }
   button.go:disabled { opacity:.5; cursor:default; }
-  button:focus-visible, .post:focus-visible { outline:3px solid var(--fg); outline-offset:2px; }
+  button:focus-visible, .post:focus-visible { outline:3px solid var(--parch); outline-offset:2px; }
   .msg { min-height:1.4rem; margin-top:.7rem; font-weight:700; }
-  .msg.err { color:#ff9aa8; }
-  #posts { max-height:16rem; overflow-y:auto; margin-top:.6rem; border-radius:12px; background:var(--card); padding:.35rem; }
-  .post { display:block; width:100%; text-align:left; font:inherit; color:var(--fg); background:none; border:2px solid transparent;
-    border-radius:9px; padding:.6rem .7rem; margin:.15rem 0; cursor:pointer; overflow-wrap:anywhere; }
-  .post:hover { background:rgba(255,255,255,.08); }
-  .post[aria-pressed="true"] { border-color:var(--accent); background:rgba(255,183,3,.16); }
+  .msg.err { color:#e05a5a; }
+  #posts { max-height:16rem; overflow-y:auto; margin-top:.6rem; border-radius:4px; background:var(--card); padding:.35rem; }
+  .post { display:block; width:100%; text-align:left; font:inherit; color:var(--parch); background:none;
+    border:2px solid transparent; border-radius:4px; padding:.6rem .7rem; margin:.15rem 0; cursor:pointer; overflow-wrap:anywhere; }
+  .post:hover { background:rgba(224,180,76,.12); }
+  .post[aria-pressed="true"] { border-color:var(--gold); background:rgba(224,180,76,.22); }
   .empty { padding:.8rem; color:var(--muted); }
-  #chosen { color:var(--accent); font-weight:700; min-height:1.4rem; margin:.6rem 0 0; }
+  #chosen { color:var(--gold); font-weight:700; min-height:1.4rem; margin:.6rem 0 0; }
   nav { margin-top:2.5rem; font-size:.9rem; display:flex; gap:1.2rem; flex-wrap:wrap; }
   nav a { color:var(--muted); }
 </style>
@@ -72,10 +78,10 @@
 <script>
   const $ = id => document.getElementById(id);
   const TYPES = {
-    author:   { max: 40,  hint: 'z. B. Gandhi, tagesschau, Gandalf' },
-    username: { max: 30,  hint: 'z. B. flyingbird33' },
-    intro:    { max: 100, hint: 'z. B. Man munkelt:' },
-    comment:  { max: 100, hint: 'z. B. Fake News' }
+    author:   { max: 40,  hint: 'z. B. Gandalf, Graf Dracula, Ritter Kunibert' },
+    username: { max: 30,  hint: 'z. B. FalknerFritz' },
+    intro:    { max: 100, hint: 'z. B. Der Herold verkündet:' },
+    comment:  { max: 100, hint: 'z. B. Pest!' }
   };
   const len = s => [...s].length;
 
