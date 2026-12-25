@@ -74,7 +74,12 @@ const DEFAULT_COMMENTS = [
   'Dafür brennt man halt leicht', 'Diese Chronik vergisst man nie', 'So war das bei uns am Hof auch',
   'Ich glaube der Sturmvogel nicht ganz', 'Warte, bis das Königshaus das hört!'
 ];
-const DEFAULT_SETTINGS = { ticker: true, intros: true, authors: true, reactions: true };
+const DEFAULT_SETTINGS = { ticker: true, intros: true, authors: true, reactions: true, scoreboard: true };
+// Teams: vier feste Plätze, Namen und Punkte werden in data.json mitgespeichert
+const TEAMS = 4;
+const MAX_SCORE_LOG = 30;
+const DEFAULT_TEAM_NAMES = ['Ritterorden', 'Drachenhorde', 'Hexenzirkel', 'Gauklertruppe'];
+
 // Alle bearbeitbaren Textlisten: Schlüssel -> max. Zeichen pro Eintrag, Standardwerte
 const LISTS = {
   intros:      { max: MAX_INTRO,  def: DEFAULT_INTROS },
@@ -101,7 +106,7 @@ function cleanSettings(d, base) {
   d = d && typeof d === 'object' ? d : {};
   base = base || DEFAULT_SETTINGS;
   const b = k => (d[k] === undefined ? !!base[k] : !!d[k]);
-  return { ticker: b('ticker'), intros: b('intros'), authors: b('authors'), reactions: b('reactions') };
+  return { ticker: b('ticker'), intros: b('intros'), authors: b('authors'), reactions: b('reactions'), scoreboard: b('scoreboard') };
 }
 function validate(raw) {
   const text = String(raw || '').replace(/\s+/g, ' ').trim();
@@ -140,6 +145,22 @@ function normalizeState(d) {
     if (posts.length >= MAX_POSTS) break;
   }
   const out = { posts, settings: cleanSettings(d.settings) };
+  // Teams: fehlende Plätze mit Standardnamen füllen, Punkte auf sinnvollen Bereich begrenzen
+  const inTeams = Array.isArray(d.teams) ? d.teams : [];
+  out.teams = [];
+  for (let i = 0; i < TEAMS; i++) {
+    const x = inTeams.find(y => y && y.id === 't' + (i + 1)) || {};
+    const pts = Math.round(Number(x.points));
+    out.teams.push({ id: 't' + (i + 1), name: clean1(x.name, 30) || DEFAULT_TEAM_NAMES[i],
+                     points: Number.isFinite(pts) ? Math.max(-9999, Math.min(9999, pts)) : 0 });
+  }
+  // Punkte-Chronik: zuletzt vergebene Aufgaben, damit die Moderation nachvollziehen kann, wofür es Punkte gab
+  out.scores = [];
+  for (const e of (Array.isArray(d.scores) ? d.scores : []).slice(-MAX_SCORE_LOG)) {
+    const delta = Math.round(Number(e && e.delta));
+    if (!out.teams.some(tm => tm.id === (e && e.team)) || !Number.isFinite(delta) || !delta) continue;
+    out.scores.push({ team: e.team, delta, reason: clean1(e.reason, 80), t: Number(e.t) || Date.now() });
+  }
   for (const k of Object.keys(LISTS)) out[k] = cleanList(d[k], LISTS[k].max) || LISTS[k].def.slice();
   return out;
 }
@@ -185,7 +206,8 @@ http.createServer((req, res) => {
   if (p === '/api/state' && req.method === 'GET') {
     return send(res, 200, {
       posts: S.posts.map(({ id, text, comments }) => ({ id, text, comments: comments.map(c => ({ id: c.id, text: c.text })) })),
-      settings: S.settings, intros: S.intros, authors: S.authors, usernames: S.usernames, commentPool: S.commentPool
+      settings: S.settings, intros: S.intros, authors: S.authors, usernames: S.usernames, commentPool: S.commentPool,
+      teams: S.teams, scores: S.scores
     });
   }
   if (p === '/api/posts' && req.method === 'GET') {
@@ -293,6 +315,44 @@ http.createServer((req, res) => {
     const post = S.posts.find(x => x.id === cd[1]);
     if (post) { post.comments = post.comments.filter(c => c.id !== cd[2]); save(); }
     return send(res, 200, { ok: true });
+  }
+
+  // Teams & Punkte: Punkte vergeben (mit Chronik), Namen/Punkte setzen, Chronik löschen
+  if (p === '/api/scores' && req.method === 'POST') {
+    if (!isAdmin(url)) return send(res, 403, { error: 'Kein Zugriff.' });
+    return readJson(req, d => {
+      const team = S.teams.find(t => t.id === d.team);
+      if (!team) return send(res, 404, { error: 'Team nicht gefunden.' });
+      const delta = Math.round(Number(d.delta));
+      if (!Number.isFinite(delta) || !delta) return send(res, 400, { error: 'Bitte eine Punktzahl angeben.' });
+      team.points = Math.max(-9999, Math.min(9999, team.points + delta));
+      S.scores.push({ team: team.id, delta, reason: clean1(d.reason, 80), t: Date.now() });
+      if (S.scores.length > MAX_SCORE_LOG) S.scores.splice(0, S.scores.length - MAX_SCORE_LOG);
+      save();
+      send(res, 200, { ok: true, teams: S.teams, scores: S.scores });
+    });
+  }
+  if (p === '/api/scores' && req.method === 'DELETE') {
+    if (!isAdmin(url)) return send(res, 403, { error: 'Kein Zugriff.' });
+    S.scores = [];
+    save();
+    return send(res, 200, { ok: true, scores: S.scores });
+  }
+  if (p === '/api/teams' && req.method === 'PUT') {
+    if (!isAdmin(url)) return send(res, 403, { error: 'Kein Zugriff.' });
+    return readJson(req, d => {
+      const inT = Array.isArray(d.teams) ? d.teams : [];
+      for (const t of S.teams) {
+        const x = inT.find(y => y && y.id === t.id);
+        if (!x) continue;
+        const name = clean1(x.name, 30);
+        if (name) t.name = name;
+        const pts = Math.round(Number(x.points));
+        if (Number.isFinite(pts)) t.points = Math.max(-9999, Math.min(9999, pts));
+      }
+      save();
+      send(res, 200, { ok: true, teams: S.teams });
+    });
   }
 
   // Dauerhafte Sicherung: alles als Datei herunterladen / wieder einspielen

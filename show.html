@@ -73,6 +73,19 @@
   #ttrack i { font-style:normal; color:var(--gold); margin:0 3vmin; }
   @keyframes scroll { from { transform:translateX(0); } to { transform:translateX(-50%); } }
 
+  /* Scoreboard der Teams */
+  #board { position:fixed; left:var(--qpad); top:calc(1vmin + 3.4em); z-index:5;
+    font-family:"MedievalSharp",Georgia,serif; font-size:max(2.2vmin,13px); color:var(--parch);
+    background:rgba(25,10,5,.78); border:.3vmin solid var(--gold); border-radius:1vmin;
+    padding:1.2vmin 1.8vmin; min-width:15em; max-width:24em; }
+  #bhead { color:var(--gold); font-size:.85em; letter-spacing:.12em; margin-bottom:.45em; }
+  #blist { margin:0; padding:0; list-style:none; line-height:1.55; }
+  #blist li { display:flex; gap:1em; justify-content:space-between; }
+  #blist .rk { color:var(--gold); min-width:1.6em; }
+  #blist .nm { overflow-wrap:anywhere; }
+  #blist .pts { font-weight:700; }
+  #board[hidden] { display:none; }
+
   /* Rahmen und Vignette */
   #frame, #vignette { position:absolute; pointer-events:none; }
   #frame { inset:4.5vmin 4.5vmin calc(4.5vmin + var(--tickh)) 4.5vmin; border:.7vmin double var(--gold); z-index:1;
@@ -91,6 +104,7 @@
 </div></div>
 <div id="frame"></div><div id="vignette"></div>
 <div id="hint"></div>
+<div id="board" hidden><div id="bhead">PUNKTESTAND</div><ol id="blist"></ol></div>
 <div id="qr"><div id="qrbox" role="img" aria-label="QR-Code zur Eingabeseite"></div><div id="qrcap">Mitmachen</div></div>
 <nav id="nav" aria-label="Navigation">
   <a href="/">Eingabe</a><a href="/extras">Extras</a><a href="/admin">Moderation</a>
@@ -110,7 +124,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   const COLORS = ['#5b1a1a','#1f3d2b','#1b2a5e','#4a3220','#3d1f4d','#10444a'];
   const card = $('card'), introEl = $('intro'), textEl = $('text'), authorEl = $('author'),
         extrasEl = $('extras'), likesEl = $('likes'), cwrapEl = $('cwrap'), commentsEl = $('comments'),
-        track = $('ttrack'), tview = $('tview');
+        track = $('ttrack'), tview = $('tview'), boardEl = $('board'), blist = $('blist');
   $('hint').textContent = 'Mitmachen: ' + location.host;
 
   /* ---------- QR-Code zur Eingabeseite ---------- */
@@ -124,8 +138,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   let all = new Map(), seen = new Set(), fresh = [], bag = [], last = null, first = true, boot = null;
   let current = null, lastList = [];
   // Bis zur ersten Antwort des Servers ist alles aus (verhindert Aufblitzen)
-  let settings = { ticker: false, intros: false, authors: false, reactions: false };
-  let introList = [], authorList = [], userList = [], poolComments = [];
+  let settings = { ticker: false, intros: false, authors: false, reactions: false, scoreboard: false };
+  let introList = [], authorList = [], userList = [], poolComments = [], teamsList = [];
   const bags = { intro: [], author: [] }, lastPick = { intro: null, author: null };
 
   function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
@@ -155,6 +169,23 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     settings = s;
     document.body.classList.toggle('tick', !!s.ticker);
     if (!!s.ticker !== was) { tickSig = ''; renderTicker(lastList); }
+    renderBoard();
+  }
+
+  /* ---------- Scoreboard ---------- */
+  function renderBoard() {
+    if (!settings.scoreboard) { boardEl.hidden = true; return; }
+    const list = [...teamsList].sort((a, b) => b.points - a.points);
+    blist.textContent = '';
+    for (let i = 0; i < list.length; i++) {
+      const li = document.createElement('li');
+      const rk = document.createElement('span'); rk.className = 'rk'; rk.textContent = (i + 1) + '.';
+      const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = list[i].name;
+      const pts = document.createElement('span'); pts.className = 'pts'; pts.textContent = list[i].points + ' Pt.';
+      li.append(rk, nm, pts);
+      blist.append(li);
+    }
+    boardEl.hidden = false;
   }
 
   /* ---------- Ticker ---------- */
@@ -206,12 +237,14 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       const list = s.posts || [];
       introList = s.intros || []; authorList = s.authors || [];
       userList = s.usernames || []; poolComments = s.commentPool || [];
+      teamsList = s.teams || [];
       if (s.settings) applySettings(s.settings);
       all = new Map(list.map(p => [p.id, p]));
       for (const p of list) if (!seen.has(p.id)) { seen.add(p.id); (first ? bag : fresh).push(p.id); }
       if (first) shuffle(bag);
       first = false;
       renderTicker(list);
+      renderBoard();
     } catch {} finally { clearTimeout(to); }
   }
 

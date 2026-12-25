@@ -22,6 +22,9 @@
   .edit textarea { height:6rem; }
   .meta { display:flex; justify-content:space-between; align-items:center; margin-top:.4rem; gap:.5rem; }
   .opts label { display:block; margin:.45rem 0; }
+  #teamsBox input { max-width:16rem; padding:.4rem .5rem; font:inherit; }
+  #teamsBox .pts { font-weight:600; white-space:nowrap; min-width:7rem; text-align:right; }
+  #scoreReason { max-width:22rem; padding:.4rem .5rem; font:inherit; }
   #status { min-height:1.4rem; font-weight:600; }
   #status.err { color:#b00020; }
   #status.ok { color:#1b6e2d; }
@@ -43,12 +46,26 @@
   <label><input type="checkbox" id="s_intros"> Zufällige Header über den Beiträgen</label>
   <label><input type="checkbox" id="s_authors"> Zufällige Verfasser*innen unter den Beiträgen</label>
   <label><input type="checkbox" id="s_reactions"> Zufällige Likes und Kommentare (Gästekommentare erscheinen immer)</label>
+  <label><input type="checkbox" id="s_scoreboard"> Punktestand der Teams auf dem Bildschirm anzeigen</label>
 </div>
 <p class="hint">Änderungen gelten sofort und erscheinen innerhalb weniger Sekunden auf dem Bildschirm.</p>
 
 <h2>Beiträge</h2>
 <p class="hint">Unter einem Beitrag stehen die Kommentare der Gäste, die du hier einzeln löschen kannst.</p>
 <ul id="l"></ul>
+
+<h2>Teams &amp; Punkte</h2>
+<p class="hint">Vergibt Punkte für gelöste Aufgaben. Der „Grund" landet in der Chronik und hilft dir später zu sehen, wofür es Punkte gab.
+  Teamnamen einfach ändern – sie werden beim Verlassen des Felds gespeichert.</p>
+<label for="scoreReason" style="display:block;font-weight:700;margin:.6rem 0 .3rem;">Grund für die nächsten Punkte (optional)</label>
+<input id="scoreReason" type="text" autocomplete="off" placeholder="z. B. Rätsel gelöst">
+<ul id="teamsBox"></ul>
+<div class="btns" style="margin-top:.8rem">
+  <button id="zeroAll" type="button">Alle Punkte auf 0 setzen</button>
+  <button id="clearLog" type="button">Chronik löschen</button>
+</div>
+<h3 style="margin:1.4rem 0 .3rem;font-size:1rem;">Chronik</h3>
+<ul id="scoreLog"></ul>
 
 <div id="lists"></div>
 
@@ -107,16 +124,83 @@
   function fillSettings() {
     const s = cur.settings;
     $('s_ticker').checked = !!s.ticker; $('s_intros').checked = !!s.intros; $('s_authors').checked = !!s.authors;
-    $('s_reactions').checked = !!s.reactions;
+    $('s_reactions').checked = !!s.reactions; $('s_scoreboard').checked = !!s.scoreboard;
   }
   async function saveSettings() {
     const body = { ticker: $('s_ticker').checked, intros: $('s_intros').checked, authors: $('s_authors').checked,
-                   reactions: $('s_reactions').checked };
+                   reactions: $('s_reactions').checked, scoreboard: $('s_scoreboard').checked };
     const r = await call('PUT', '/api/settings', body);
     if (r) { cur.settings = (await r.json()).settings; setStatus('Gespeichert.', true); }
     fillSettings();
   }
-  ['s_ticker', 's_intros', 's_authors', 's_reactions'].forEach(id => $(id).addEventListener('change', saveSettings));
+  ['s_ticker', 's_intros', 's_authors', 's_reactions', 's_scoreboard'].forEach(id => $(id).addEventListener('change', saveSettings));
+
+  /* ---------- Teams & Punkte ---------- */
+  let teams = [];
+  function fillTeams() {
+    teams = cur.teams || [];
+    const box = $('teamsBox');
+    box.textContent = '';
+    for (const t of teams) {
+      const row = document.createElement('li');
+      const nm = document.createElement('input');
+      nm.type = 'text'; nm.value = t.name; nm.maxLength = 30; nm.setAttribute('aria-label', 'Name von Team ' + t.id);
+      nm.addEventListener('change', () => {
+        const name = nm.value.trim();
+        if (!name) { nm.value = t.name; return; }
+        t.name = name; saveTeams();
+      });
+      const pts = document.createElement('span'); pts.className = 'pts'; pts.textContent = t.points + ' Punkte';
+      const btns = document.createElement('div'); btns.className = 'btns';
+      for (const dlt of [-5, -1, 1, 5, 10]) {
+        const b = document.createElement('button'); b.type = 'button';
+        b.textContent = (dlt > 0 ? '+' : '') + dlt;
+        b.onclick = () => givePoints(t, dlt);
+        btns.append(b);
+      }
+      row.append(nm, pts, btns);
+      box.append(row);
+    }
+  }
+  async function givePoints(t, delta) {
+    const r = await call('POST', '/api/scores', { team: t.id, delta, reason: $('scoreReason').value });
+    if (r) {
+      const d = await r.json();
+      cur.teams = d.teams; cur.scores = d.scores;
+      fillTeams(); renderLog();
+      setStatus((delta > 0 ? '+' : '') + delta + ' Punkte für „' + t.name + '“ vergeben.', true);
+    }
+  }
+  async function saveTeams() {
+    const r = await call('PUT', '/api/teams', { teams: teams.map(t => ({ id: t.id, name: t.name, points: t.points })) });
+    if (r) { const d = await r.json(); cur.teams = d.teams; fillTeams(); setStatus('Gespeichert.', true); }
+  }
+  $('zeroAll').onclick = async () => {
+    if (!confirm('Wirklich alle Punkte aller Teams auf 0 setzen?')) return;
+    const r = await call('PUT', '/api/teams', { teams: (cur.teams || []).map(t => ({ id: t.id, name: t.name, points: 0 })) });
+    if (r) { const d = await r.json(); cur.teams = d.teams; fillTeams(); setStatus('Alle Punkte auf 0 gesetzt.', true); }
+  };
+  $('clearLog').onclick = async () => {
+    if (!confirm('Punkte-Chronik löschen? Die Punktestände bleiben unverändert.')) return;
+    const r = await call('DELETE', '/api/scores');
+    if (r) { const d = await r.json(); cur.scores = d.scores; renderLog(); setStatus('Chronik gelöscht.', true); }
+  };
+  function renderLog() {
+    const ul = $('scoreLog');
+    ul.textContent = '';
+    const log = (cur.scores || []).slice().reverse();
+    if (!log.length) { const li = document.createElement('li'); li.textContent = 'Noch keine Punkte vergeben.'; ul.append(li); return; }
+    const nameOf = id => (teams.find(t => t.id === id) || {}).name || id;
+    for (const e of log) {
+      const li = document.createElement('li');
+      const s = document.createElement('span'); s.className = 'txt';
+      const w = new Date(e.t || Date.now());
+      s.textContent = nameOf(e.team) + ': ' + (e.delta > 0 ? '+' : '') + e.delta + ' Punkte'
+        + (e.reason ? ' – ' + e.reason : '') + ' (' + p2(w.getHours()) + ':' + p2(w.getMinutes()) + ')';
+      li.append(s);
+      ul.append(li);
+    }
+  }
 
   /* ---------- Textlisten ---------- */
   function buildLists() {
@@ -191,9 +275,9 @@
   async function loadAll() {
     try {
       const s = await fetchState();
-      cur = { settings: s.settings };
+      cur = { settings: s.settings, teams: s.teams || [], scores: s.scores || [] };
       for (const L of LISTS) cur[L.key] = s[L.key];
-      fillSettings(); fillLists(); renderPosts(s.posts);
+      fillSettings(); fillLists(); fillTeams(); renderLog(); renderPosts(s.posts);
     } catch { setStatus('Der Server antwortet nicht.'); }
   }
 
